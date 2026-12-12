@@ -2,8 +2,8 @@
 
 # Harness Starter
 
-A **minimal kernel + global cleanup skill** engineering harness for AI coding agents.  
-Turn bloated prose rules into deterministic scripts, tests, and safety hooks.
+A **minimal 12-file kernel + unified global skill** engineering harness for AI coding agents.  
+Start greenfield projects from first principles with lean docs and guardrails; clean existing repos by turning prose rules into deterministic checks.
 
 <p>
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License">
@@ -12,7 +12,7 @@ Turn bloated prose rules into deterministic scripts, tests, and safety hooks.
 </p>
 
 > **Core idea**: Prose instructions are the least reliable layer for constraining agents.  
-> Run the global `harness-clean` skill to convert enforceable rules into code, delete restatements and stale prose, and shrink `AGENTS.md`; then let the 12-file kernel enforce invariants continuously.
+> One global `harness` skill covers both stages — first-principles setup (lean `AGENTS.md` + initial ADR) for new repos, and prose-to-checks cleanup for existing repos — backed by a 12-file kernel that enforces invariants continuously.
 
 <br>
 
@@ -37,16 +37,15 @@ Existing files (such as your current `AGENTS.md` or `.gitignore`) are skipped by
 ### Step 2: Install the global skills (once per machine)
 
 ```bash
-npx skills add k1ein-chen/Harness-Starter --skill harness-clean --skill handover -g
+npx skills add k1ein-chen/Harness-Starter --skill harness --skill handover -g
 ```
 
-Then open your project and tell your agent:
+Then open your project and prompt your agent based on its stage:
 
-```text
-Clean and harden this repo with harness-clean
-```
-
-The agent inventories all agent-facing text, classifies every rule, and **waits for your approval before editing**: enforceable rules become checks (in your existing linter/test suite, or as Node scripts under scripts/checks picked up by `gc-scan`), bad examples are fixed, `AGENTS.md` is trimmed under 3 KB, and a handover report is written.
+- **New project (greenfield)**: `Initialize this project with harness from first principles`  
+  The agent aligns on 4 core questions (root problem, MVP & non-goals, stack & verification command, hard red lines) before writing a lean `AGENTS.md`, an initial ADR in `docs/handovers/`, and your first deterministic check.
+- **Existing project (midway)**: `Clean and harden this repo with harness`  
+  The agent inventories all agent-facing text, classifies every rule, and **waits for your approval before editing**: enforceable rules become checks (in your existing linter/test suite, or as Node scripts under scripts/checks picked up by `gc-scan`), bad examples are fixed, `AGENTS.md` is trimmed under 3 KB, and a handover report is written.
 
 > Optional global skill: `--skill tech-review` (verify technical proposals against current best practices before coding).
 
@@ -57,26 +56,27 @@ The agent inventories all agent-facing text, classifies every rule, and **waits 
 ```mermaid
 flowchart LR
   A["npx github:k1ein-chen/Harness-Starter"] --> B["Install 12-file kernel<br/>hooks + gc-scan + CI + handover index"]
-  C["npx skills add ... -g<br/>Global harness-clean & handover"] --> D["Inventory & clean repo"]
-  D --> E["Prune prose<br/>Shrink AGENTS.md"]
-  D --> F["Generate repo-specific checks"]
+  C["npx skills add ... -g<br/>Global harness & handover"] --> D{"New / Existing"}
+  D -->|Greenfield| E["First-principles dialog<br/>Lean AGENTS.md + initial ADR"]
+  D -->|Midway| F["Inventory & clean<br/>Prose rules -> code checks"]
+  E --> B
   F --> B
   B --> G["Continuous enforcement in dev & CI"]
-  G -.Drift / over budget.-> D
+  G -.Drift / over budget.-> F
 ```
 
 ## Core Components
 
 | Module | Location | Responsibility |
 |---|---|---|
-| **Cleanup Skill (global)** | `skills/harness-clean/SKILL.md` | Inventory → classify → build & prove checks → prune prose → write report |
+| **Unified Skill (global)** | `skills/harness/SKILL.md` | Routes by stage: first-principles lean setup for new repos; inventory → checks → prune → report for existing repos |
 | **Handover Skill (global)** | `skills/handover/SKILL.md` | Archives Handover / ADR / SOP docs in `docs/handovers/` and maintains the index |
 | **Scanner & CI Gate** | `scripts/gc-scan.mjs` + `.github/workflows/harness-gc.yml` | Checks root-instruction budget (3 KB), debug residue, lockfile sync, hook registry, broken doc refs, handover index, and custom checks; every finding includes a fix hint |
 | **Safety Guardrails (Hooks)** | `.agents/hooks/pre-tool-check.mjs` | Blocks edits to `.env` and destructive commands (`rm -rf`, `Remove-Item -Recurse -Force`, `git push --force`) |
 | **Cold-Start Context** | `.agents/hooks/session-context.mjs` | Injects git status and the latest handover route summary on session start |
 | **Non-destructive Upgrades** | `scripts/upgrade.mjs` | Upgrades kernel files with backups without touching user-owned files |
 
-> **Compatibility**: `AGENTS.md`, `gc-scan`, `harness-clean`, and `handover` work with any coding agent (Claude Code, Codex, Cursor, Pi, etc.). `PreToolUse` / `SessionStart` hooks are verified against the **Claude Code** hook protocol.
+> **Compatibility**: `AGENTS.md`, `gc-scan`, `harness`, and `handover` work with any coding agent (Claude Code, Codex, Cursor, Pi, etc.). `PreToolUse` / `SessionStart` hooks are verified against the **Claude Code** hook protocol.
 
 ---
 

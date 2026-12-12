@@ -71,10 +71,10 @@ console.log("\n✅ 版本标记: .harness/version.json");
 
 console.log(`\n📊 结果: ${installed} 已安装, ${skipped} 已跳过\n`);
 console.log("💡 下一步:");
-console.log(`   1. 安装清洗 Skill（全局，只需一次）: ${SKILL_INSTALL_CMD}`);
-console.log("   2. 在 Agent 里说：帮我用 harness-clean 清洗这个仓库");
+console.log(`   1. 安装全局 Skill（只需一次）: ${SKILL_INSTALL_CMD}`);
+console.log("   2. 在 Agent 里说：帮我用 harness 初始化（新项目）或清洗（老项目）这个仓库");
 console.log("   3. 之后随时运行 node scripts/gc-scan.mjs 体检\n");
 
 if (skipped > 0) {
-  console.log("💡 已有文件被跳过（例如你原来的 AGENTS.md），清洗 Skill 会帮你合并。--force 可强制覆盖。\n");
+  console.log("💡 已有文件被跳过（例如你原来的 AGENTS.md），harness 技能会帮你合并。--force 可强制覆盖。\n");
 }

@@ -42,7 +42,7 @@ if (handover) {
 const claude = getClaudeMdStatus(projectRoot);
 if (claude.exists && claude.hasPlaceholders) {
   lines.push("---");
-  lines.push(`⚠️ ${claude.file} 还有【待填写】占位符，建议先完善或运行 harness-clean`);
+  lines.push(`⚠️ ${claude.file} 还有【待填写】占位符，建议先完善或运行 harness 技能`);
 }
 
 lines.push("------------------------");

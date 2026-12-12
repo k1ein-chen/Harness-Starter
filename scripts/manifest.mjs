@@ -7,7 +7,7 @@
 
 export const REPO = "k1ein-chen/Harness-Starter";
 export const INSTALL_CMD = `npx github:${REPO}`;
-export const SKILL_INSTALL_CMD = `npx skills add ${REPO} --skill harness-clean --skill handover -g`;
+export const SKILL_INSTALL_CMD = `npx skills add ${REPO} --skill harness --skill handover -g`;
 
 const kernel = (path) => ({ src: path, dest: path, userOwned: false });
 const owned = (src, dest = src) => ({ src, dest, userOwned: true });
