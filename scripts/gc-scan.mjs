@@ -16,12 +16,16 @@
  *   8. LSP 配置 — .lsp.json 存在且包含 TypeScript
  *   9. 文档引用漂移 — Markdown 里引用的仓库路径必须真实存在
  *  10. 交接索引 — docs/handovers/ 文档命名、登记到 README、含路由式摘要
+ *  11. 仓库专属检查 — 自动加载 scripts/checks/*.mjs（写法见 loadCustomChecks）
+ *
+ * 另：--inventory 列出所有写给 Agent 的文字及字节数（清洗时的盘点清单）。
  */
 
 import { readFileSync, existsSync, readdirSync, writeFileSync, mkdirSync } from "fs";
-import { join, dirname, resolve, relative } from "path";
-import { fileURLToPath } from "url";
+import { join, dirname, resolve, relative, basename } from "path";
+import { fileURLToPath, pathToFileURL } from "url";
 import { execSync } from "child_process";
+import { KERNEL_FILES } from "./manifest.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const defaultProjectRoot = resolve(__dirname, "..");
@@ -68,6 +72,67 @@ export function extractPathRefs(content) {
     if (t && isPathLike(t)) refs.add(t);
   }
   return [...refs];
+}
+
+const ALWAYS_LOADED = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".windsurfrules", ".clinerules", ".github/copilot-instructions.md"];
+const HUMAN_DOCS = /^(README|CHANGELOG|LICENSE|CODE_OF_CONDUCT|SECURITY)(\.[\w-]+)?\.md$/i;
+
+/**
+ * 盘点仓库里所有写给 Agent 的文字。
+ * category: always（每次会话都加载）/ scoped（子目录规则）/ rules（IDE 规则目录）/ on-demand（skill、命令、子 agent）/ docs（架构与规范文档）。
+ *
+ * @param {string} root
+ * @returns {Array<{ path: string, bytes: number, category: string }>}
+ */
+export function inventoryAgentText(root) {
+  const items = [];
+  const walk = (dir, depth = 0) => {
+    if (depth > 6 || !existsSync(dir)) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (SKIP_DIRS.has(entry.name)) continue;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full, depth + 1);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const rel = relative(root, full).replace(/\\/g, "/");
+      const name = basename(rel);
+      let category = null;
+      if (ALWAYS_LOADED.includes(rel)) category = "always";
+      else if (["AGENTS.md", "CLAUDE.md", "GEMINI.md"].includes(name)) category = "scoped";
+      else if (/^(\.cursor\/rules|\.windsurf\/rules|\.clinerules)\//.test(rel) || name.endsWith(".mdc")) category = "rules";
+      else if (/(^|\/)(skills|commands|agents)\//.test(rel) && name.endsWith(".md")) category = "on-demand";
+      else if (rel.startsWith("docs/handovers/")) category = null; // 归档记录，不是指令
+      else if (name.endsWith(".md") && !HUMAN_DOCS.test(name)) category = "docs";
+      if (category) items.push({ path: rel, bytes: Buffer.byteLength(readFileSync(full)), category });
+    }
+  };
+  walk(root);
+  const order = ["always", "scoped", "rules", "on-demand", "docs"];
+  return items.sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || b.bytes - a.bytes);
+}
+
+/**
+ * 加载仓库专属检查 scripts/checks/*.mjs。每个文件：
+ *   export default function (root) { return [{ message, fix, file?, severity? }] }   // 可以是 async
+ * 返回空数组 = 通过；severity 默认 warning，要让 CI 失败就用 critical。
+ */
+async function loadCustomChecks(root, addFinding) {
+  const dir = join(root, "scripts", "checks");
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir).filter((f) => f.endsWith(".mjs")).sort()) {
+    const id = "custom:" + name.replace(/\.mjs$/, "");
+    try {
+      const mod = await import(pathToFileURL(join(dir, name)).href);
+      const results = (await mod.default(root)) || [];
+      for (const r of results) {
+        addFinding(id, r.severity || "warning", r.file || "scripts/checks/" + name, r.line || 0, r.message, r.fix ? "修复：" + r.fix : "");
+      }
+    } catch (e) {
+      addFinding("custom_check_error", "warning", "scripts/checks/" + name, 0, "专属检查运行出错: " + e.message, "修复：确认文件 export default 一个接收 root、返回数组的函数");
+    }
+  }
 }
 
 /**
@@ -151,10 +216,19 @@ export async function scan(projectRoot, options = {}) {
     if (uncommittedLines.length > 10) {
       addFinding("many_uncommitted", "info", ".", 0, "大量未提交变更 (" + uncommittedLines.length + " 个文件)", "建议及时提交");
     }
-    // 只看新增行：删除行里出现 console.log / debugger 不算残留
+    // 只看新增行；跳过 Harness 内核文件和测试文件（CLI 输出、测试夹具里的 console.log 不是残留）
+    const kernelPaths = new Set(KERNEL_FILES.map((f) => f.dest));
+    const isExempt = (p) => kernelPaths.has(p) || /(^|\/)(tests?|__tests__)\//.test(p) || /\.(test|spec)\.\w+$/.test(p);
+    let currentFile = "";
     const diffContent = (run("git diff --unified=0") + "\n" + run("git diff --cached --unified=0"))
       .split("\n")
-      .filter((l) => l.startsWith("+") && !l.startsWith("+++"))
+      .filter((l) => {
+        if (l.startsWith("+++ ")) {
+          currentFile = l.replace(/^\+\+\+ (b\/)?/, "").trim();
+          return false;
+        }
+        return l.startsWith("+") && !isExempt(currentFile);
+      })
       .join("\n");
     if (/console\.\w+\s*\(/.test(diffContent)) {
       addFinding("debug_residue", "warning", "(diff)", 0, "调试残留: console.log", "变更中包含 console.log");
@@ -379,6 +453,10 @@ export async function scan(projectRoot, options = {}) {
     }
   }
 
+  // ── 11. 仓库专属检查 ──────────────────────
+
+  await loadCustomChecks(root, addFinding);
+
   // ── 汇总 ──────────────────────────────────
 
   const bySeverity = { critical: [], warning: [], info: [] };
@@ -408,6 +486,19 @@ export async function scan(projectRoot, options = {}) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const isJson = process.argv.includes("--json");
   const isCi = process.argv.includes("--ci");
+
+  if (process.argv.includes("--inventory")) {
+    const items = inventoryAgentText(defaultProjectRoot);
+    if (isJson) {
+      process.stdout.write(JSON.stringify(items, null, 2));
+    } else {
+      console.log("\n=== 写给 Agent 的文字盘点 ===\n");
+      for (const i of items) console.log(`  ${i.category.padEnd(10)} ${String(i.bytes).padStart(7)} B  ${i.path}`);
+      const sum = (c) => items.filter((i) => !c || i.category === c).reduce((n, i) => n + i.bytes, 0);
+      console.log(`\n  合计 ${sum()} B（每次会话都加载的 always: ${sum("always")} B）\n`);
+    }
+    process.exit(0);
+  }
 
   const result = await scan(defaultProjectRoot);
 

@@ -21,7 +21,5 @@ jobs:
           done
       - name: Run harness health check
         run: node scripts/check.mjs
-      - name: Run GC scan (fails on critical)
-        run: node scripts/gc-scan.mjs --ci
       - name: Run tests
         run: npm test

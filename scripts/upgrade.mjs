@@ -1,250 +1,30 @@
 #!/usr/bin/env node
 /**
- * Harness Starter — 升级脚本
+ * Harness Starter — 内核升级脚本
  *
- * 从 GitHub 拉取最新模板，按文件版本跟踪智能升级。
+ * 只升级 manifest 里的内核文件；userOwned 文件（AGENTS.md、settings.json、交接索引等）永不覆盖。
+ * 被覆盖的文件先备份到 .harness/.upgrade-backups/。
  *
  * 用法：
- *   node scripts/upgrade.mjs              # 检查并升级
- *   node scripts/upgrade.mjs --dry-run    # 仅预览变更
+ *   node scripts/upgrade.mjs                  # 从 GitHub 拉取最新模板并升级
+ *   node scripts/upgrade.mjs --dry-run        # 仅预览
+ *   node scripts/upgrade.mjs --source <dir>   # 用本地模板目录代替 GitHub（离线 / 测试用）
  */
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from "fs";
-import { join, dirname } from "path";
+import { join, dirname, resolve } from "path";
 import { fileURLToPath } from "url";
 import { execSync } from "child_process";
+import { KERNEL_FILES, REPO } from "./manifest.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = join(__dirname, "..");
 
-const isDryRun = process.argv.includes("--dry-run");
-
-// 从 package.json 读取仓库地址（单一配置源）
-const pkg = JSON.parse(readFileSync(join(projectRoot, "package.json"), "utf-8"));
-const REPO = pkg.repository || "k1ein-chen/Harness-Starter";
-const REF = "main";
+const args = process.argv.slice(2);
+const isDryRun = args.includes("--dry-run");
+const sourceIdx = args.indexOf("--source");
+const localSource = sourceIdx !== -1 ? resolve(args[sourceIdx + 1] || "") : null;
 const TMP_DIR = join(projectRoot, ".harness", ".upgrade-tmp");
-
-// 模板文件列表 — 与 package.json "files" 字段保持一致
-const TEMPLATE_FILES = [
-  "AGENTS.md",
-  "CLAUDE.md",
-  ".lsp.json",
-  ".gitignore",
-  "package.json",
-  "LICENSE",
-  "scripts/check.mjs",
-  "scripts/gc-scan.mjs",
-  "scripts/init.mjs",
-  "scripts/upgrade.mjs",
-  "scripts/mode.mjs",
-  "scripts/verify-goal.mjs",
-  // docs/handovers/README.md 是用户自己的交接索引，不随模板升级覆盖
-  ".claude/settings.json",
-  ".claude/skills/harness-init/SKILL.md",
-  ".claude/skills/tech-review/SKILL.md",
-  ".agents/hooks/pre-tool-check.mjs",
-  ".agents/hooks/session-context.mjs",
-  ".agents/hooks/post-tool-check.mjs",
-  ".agents/hooks/pre-compact.mjs",
-  ".agents/hooks/lib/harness-context.mjs",
-  ".agents/skills/handover/SKILL.md",
-  ".agents/skills/handover/references/adr_template.md",
-  ".agents/skills/handover/references/sop_template.md",
-  ".agents/skills/handover/references/handover_template.md",
-  ".github/workflows/harness-check.yml",
-  "README.md",
-  "README.en.md",
-];
-
-// ── 版本跟踪 ──
-
-function readLocalVersion() {
-  const modernPath = join(projectRoot, ".harness", "version.json");
-  const legacyPath = join(projectRoot, ".claude", ".harness-version");
-  const targetPath = existsSync(modernPath) ? modernPath : legacyPath;
-  if (!existsSync(targetPath)) return null;
-  try {
-    return JSON.parse(readFileSync(targetPath, "utf-8"));
-  } catch {
-    return null;
-  }
-}
-
-function writeLocalVersion(ver) {
-  const harnessDir = join(projectRoot, ".harness");
-  if (!existsSync(harnessDir)) mkdirSync(harnessDir, { recursive: true });
-  writeFileSync(join(harnessDir, "version.json"), JSON.stringify(ver, null, 2) + "\n", "utf-8");
-
-  const claudeDir = join(projectRoot, ".claude");
-  if (!existsSync(claudeDir)) mkdirSync(claudeDir, { recursive: true });
-  writeFileSync(join(claudeDir, ".harness-version"), JSON.stringify(ver, null, 2) + "\n", "utf-8");
-}
-
-console.log(`\n=== Harness Starter 升级检查${isDryRun ? " (预览模式)" : ""} ===\n`);
-
-const localVer = readLocalVersion();
-if (localVer) {
-  console.log(`📌 当前版本: ${localVer.version}（安装于 ${localVer.installed?.slice(0, 10) || "未知"}）\n`);
-} else {
-  console.log("⚠️  未找到版本标记（.harness/version.json），将使用文件级对比\n");
-}
-
-// 1. 检查 git 可用性
-try {
-  execSync("git --version", { stdio: "pipe" });
-} catch {
-  console.log("❌ 需要 git 来拉取模板更新\n");
-  process.exit(1);
-}
-
-// 2. 下载最新模板
-console.log(`📥 正在拉取 ${REPO}@${REF} ...`);
-try {
-  const tarCmd = `git archive --format=tar --remote=https://github.com/${REPO}.git ${REF}`;
-  execSync(tarCmd, { encoding: "base64", timeout: 15000, stdio: ["pipe", "pipe", "ignore"] });
-} catch {
-  console.log("⚠️  无法直接拉取，尝试 clone 方式 ...");
-  if (existsSync(TMP_DIR)) {
-    try {
-      rmSync(TMP_DIR, { recursive: true, force: true });
-    } catch {}
-  }
-  execSync(`git clone --depth 1 --branch ${REF} https://github.com/${REPO}.git "${TMP_DIR}"`, { stdio: "pipe" });
-}
-console.log("✅ 已获取最新版本\n");
-
-// 3. 比较文件（带版本感知分类）
-console.log("📋 检查模板文件差异 ...\n");
-
-const pendingUpgrades = [];
-const sourceDir = existsSync(TMP_DIR) ? TMP_DIR : null;
-
-for (const file of TEMPLATE_FILES) {
-  const localPath = join(projectRoot, file);
-  const upstreamPath = sourceDir ? join(sourceDir, file) : null;
-
-  if (!existsSync(localPath)) {
-    if (upstreamPath && existsSync(upstreamPath)) {
-      pendingUpgrades.push({ file, category: "upstream-new" });
-    }
-    continue;
-  }
-
-  if (!upstreamPath || !existsSync(upstreamPath)) {
-    pendingUpgrades.push({ file, category: "locally-new" });
-    continue;
-  }
-
-  const localContent = readFileSync(localPath, "utf-8");
-  const upstreamContent = readFileSync(upstreamPath, "utf-8");
-
-  if (localContent === upstreamContent) {
-    continue;
-  }
-
-  const category = localVer ? "upstream-newer-modified" : "differs";
-  pendingUpgrades.push({ file, category, localContent, upstreamContent });
-}
-
-if (pendingUpgrades.length === 0) {
-  console.log("✅ 所有模板文件已是最新版本\n");
-  cleanup();
-  process.exit(0);
-}
-
-// 分类统计
-const newFiles = pendingUpgrades.filter((p) => p.category === "upstream-new");
-const modifiedFiles = pendingUpgrades.filter(
-  (p) => p.category === "upstream-newer-modified" || p.category === "differs"
-);
-const localOnly = pendingUpgrades.filter((p) => p.category === "locally-new");
-
-console.log(`发现 ${pendingUpgrades.length} 个文件变更:\n`);
-if (newFiles.length > 0) {
-  console.log("  🆕 新增文件:");
-  for (const p of newFiles) console.log(`     ${p.file}`);
-}
-if (modifiedFiles.length > 0) {
-  console.log("  📝 需要更新:");
-  for (const p of modifiedFiles) console.log(`     ${p.file}`);
-}
-if (localOnly.length > 0) {
-  console.log("  💡 仅本地存在（跳过）:");
-  for (const p of localOnly) console.log(`     ${p.file}`);
-}
-
-if (isDryRun) {
-  console.log("\n🔍 预览模式 — 未应用任何更改");
-  if (modifiedFiles.length > 0) {
-    console.log("\n⚠️  注意：标记为\"需要更新\"的文件可能包含你的自定义修改");
-    console.log("   实际升级时会创建备份到 .harness/.upgrade-backups/\n");
-  }
-  cleanup();
-  process.exit(0);
-}
-
-if (modifiedFiles.length > 0) {
-  console.log("\n⚠️  已自定义的文件升级后可能需要手动合并冲突\n");
-}
-
-// 4. 应用更新
-let updated = 0;
-let skipped = 0;
-
-for (const p of pendingUpgrades) {
-  const localPath = join(projectRoot, p.file);
-  const sourceDirPath = sourceDir ? join(sourceDir, p.file) : null;
-
-  if (p.category === "locally-new") {
-    console.log(`  ⏭️  跳过（仅本地）: ${p.file}`);
-    skipped++;
-    continue;
-  }
-
-  if (p.category === "upstream-new") {
-    if (sourceDirPath && existsSync(sourceDirPath)) {
-      const dir = dirname(localPath);
-      if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-      writeFileSync(localPath, readFileSync(sourceDirPath, "utf-8"), "utf-8");
-      console.log(`  ✅ 已创建: ${p.file}`);
-      updated++;
-    }
-  } else {
-    const backupPath = join(projectRoot, ".harness", ".upgrade-backups", p.file.replace(/[/\\]/g, "_"));
-    if (sourceDirPath && existsSync(sourceDirPath)) {
-      const backupDir = dirname(backupPath);
-      if (!existsSync(backupDir)) mkdirSync(backupDir, { recursive: true });
-      writeFileSync(backupPath, p.localContent, "utf-8");
-      writeFileSync(localPath, readFileSync(sourceDirPath, "utf-8"), "utf-8");
-      console.log(`  ✅ 已更新: ${p.file}（备份: .harness/.upgrade-backups/）`);
-      updated++;
-    } else {
-      console.log(`  ⏭️  跳过: ${p.file}（无法获取上游版本）`);
-      skipped++;
-    }
-  }
-}
-
-// 5. 更新版本标记
-if (updated > 0 || !localVer) {
-  const newVer = {
-    version: pkg.version || "1.0.0",
-    installed: localVer?.installed || new Date().toISOString(),
-    upgraded: new Date().toISOString(),
-  };
-  writeLocalVersion(newVer);
-  console.log(`\n📌 版本标记已更新: ${newVer.version}`);
-}
-
-console.log(`\n📊 结果: ${updated} 已更新, ${skipped} 已跳过\n`);
-
-if (updated > 0) {
-  console.log("💡 提示：备份文件保存在 .harness/.upgrade-backups/ 目录");
-  console.log("   如果遇到问题，可以从备份恢复\n");
-}
-
-cleanup();
 
 function cleanup() {
   if (existsSync(TMP_DIR)) {
@@ -253,3 +33,88 @@ function cleanup() {
     } catch {}
   }
 }
+
+console.log(`\n=== Harness Starter 升级检查${isDryRun ? " (预览模式)" : ""} ===\n`);
+
+// 1. 准备模板来源
+let sourceDir = localSource;
+if (!sourceDir) {
+  console.log(`📥 正在拉取 ${REPO}@main ...`);
+  cleanup();
+  try {
+    execSync(`git clone --depth 1 https://github.com/${REPO}.git "${TMP_DIR}"`, { stdio: "pipe", timeout: 60000 });
+  } catch (e) {
+    console.log("❌ 拉取失败（需要 git 和网络）：" + e.message.split("\n")[0]);
+    process.exit(1);
+  }
+  sourceDir = TMP_DIR;
+}
+if (!existsSync(join(sourceDir, "scripts", "manifest.mjs"))) {
+  console.log(`❌ 模板来源无效: ${sourceDir}`);
+  cleanup();
+  process.exit(1);
+}
+
+// 2. 对比内核文件
+const pending = [];
+for (const { src, dest, userOwned } of KERNEL_FILES) {
+  if (userOwned) continue;
+  const upstreamPath = join(sourceDir, src);
+  const localPath = join(projectRoot, dest);
+  if (!existsSync(upstreamPath)) continue;
+  const upstream = readFileSync(upstreamPath, "utf-8");
+  if (!existsSync(localPath)) {
+    pending.push({ dest, upstream, kind: "new" });
+  } else if (readFileSync(localPath, "utf-8") !== upstream) {
+    pending.push({ dest, upstream, kind: "changed", local: readFileSync(localPath, "utf-8") });
+  }
+}
+
+if (pending.length === 0) {
+  console.log("✅ 内核文件已是最新\n");
+  cleanup();
+  process.exit(0);
+}
+
+console.log(`发现 ${pending.length} 个内核文件需要更新:`);
+for (const p of pending) console.log(`  ${p.kind === "new" ? "🆕" : "📝"} ${p.dest}`);
+
+if (isDryRun) {
+  console.log("\n🔍 预览模式 — 未修改任何文件（实际升级会先备份到 .harness/.upgrade-backups/）\n");
+  cleanup();
+  process.exit(0);
+}
+
+// 3. 应用（先备份）
+for (const p of pending) {
+  const localPath = join(projectRoot, p.dest);
+  if (p.kind === "changed") {
+    const backupPath = join(projectRoot, ".harness", ".upgrade-backups", p.dest.replace(/[/\\]/g, "_"));
+    mkdirSync(dirname(backupPath), { recursive: true });
+    writeFileSync(backupPath, p.local, "utf-8");
+  }
+  mkdirSync(dirname(localPath), { recursive: true });
+  writeFileSync(localPath, p.upstream, "utf-8");
+  console.log(`  ✅ ${p.kind === "new" ? "已创建" : "已更新"}: ${p.dest}`);
+}
+
+// 4. 更新版本标记
+const upstreamPkg = JSON.parse(readFileSync(join(sourceDir, "package.json"), "utf-8"));
+const versionPath = join(projectRoot, ".harness", "version.json");
+let prev = {};
+try {
+  prev = JSON.parse(readFileSync(versionPath, "utf-8"));
+} catch {}
+mkdirSync(dirname(versionPath), { recursive: true });
+writeFileSync(
+  versionPath,
+  JSON.stringify(
+    { version: upstreamPkg.version || "1.0.0", installed: prev.installed || new Date().toISOString(), upgraded: new Date().toISOString() },
+    null,
+    2
+  ) + "\n",
+  "utf-8"
+);
+
+console.log(`\n📊 已更新 ${pending.length} 个文件；备份在 .harness/.upgrade-backups/\n`);
+cleanup();

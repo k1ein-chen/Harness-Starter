@@ -2,17 +2,17 @@
 
 # Harness Starter
 
-A lightweight, controllable **AI Agent Harness Engineering** starter template.  
-Equips AI coding assistants with operational safety guardrails (Hooks), unified behavior guidelines (`AGENTS.md`), and an engineering handoff workflow (HDD).
+A **small kernel + cleanup skill** engineering harness for AI coding agents.  
+Turn bloated prose rules into deterministic scripts, tests, and safety hooks.
 
 <p>
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License">
-  <img src="https://img.shields.io/badge/agent-Codex%20%7C%20Claude%20Code%20%7C%20Pi%20%7C%20dsh-blue" alt="Multi-Agent">
-  <img src="https://img.shields.io/badge/tests-99%20passing-brightgreen" alt="99 tests passing">
+  <img src="https://img.shields.io/badge/agent-Claude%20Code%20%7C%20Codex%20%7C%20Cursor-blue" alt="Multi-Agent">
+  <img src="https://img.shields.io/badge/tests-107%20passing-brightgreen" alt="107 tests passing">
 </p>
 
-> **Agent Architecture Model**: `Agent = LLM (Compute/Brain) + Harness (Control/Chassis)`  
-> Compatible with **OpenAI Codex, Claude Code, Pi Coding Agent, DeepSeek dsh, ZCode**, and other mainstream Agent runtimes.
+> **Core idea**: Prose instructions are the least reliable layer for constraining agents.  
+> Run the global `harness-clean` skill to convert enforceable rules into code, delete restatements and stale prose, and shrink `AGENTS.md`; then let the lightweight kernel enforce invariants continuously.
 
 <br>
 
@@ -22,111 +22,118 @@ https://github.com/k1ein-chen/Harness-Starter
 
 ---
 
-## Key Features
+## Quick Start (Two Steps)
 
-- **Short root instructions + machine enforcement (`AGENTS.md`)**: Root instructions only hold commands and judgment calls a machine can't check (3 KB budget, gated by `gc-scan`). Anything mechanically checkable lives in hooks / scripts / tests instead of prose.
-- **Handoff-Driven Development (HDD)**: Built-in `handover` skill specification. Milestone completions and daily wrap-ups archive high-fidelity engineering records (ADR / SOP / Handover) with an automated reverse index table and route summaries.
-- **Operational Safety Guardrails (Hooks)**:
-  - `PreToolUse`: Hardware-level physical interceptor. Deterministically blocks modifications to `.env` files and destructive commands like `rm -rf`.
-  - `SessionStart`: 5ms instant cold start. Injects the latest handover route summary (includes graceful empty-repo fallback, 100% prompt cache friendly).
-- **Static Health Scanner (`gc-scan.mjs`)**: Deterministic checks for root-instruction budget, Git status and debug residue, dependency/lockfile sync, hook registration, broken doc references, and handover index consistency. Every finding includes a fix hint.
-- **Goal Verification Gate (`verify-goal.mjs`)**: Describe goal, check commands and forbidden paths in JSON; the script verifies each item and trips a circuit breaker after 3 consecutive failures.
-- **Mode Switch (`mode.mjs`)**: `node scripts/mode.mjs mode tweak` temporarily relaxes dangerous-command blocking (`.env` protection always stays on).
-- **Non-destructive Upgrades (`upgrade.mjs`)**: Version tracking mechanism (`.harness/version.json`) with `--dry-run` preview. Distinguishes custom user files from template defaults.
+### Step 1: Install the kernel into your repository
+
+```bash
+npx github:k1ein-chen/Harness-Starter                  # Install in current directory
+npx github:k1ein-chen/Harness-Starter /path/to/project # Install in target directory
+npx github:k1ein-chen/Harness-Starter --force          # Overwrite existing files
+```
+
+Existing files (such as your current `AGENTS.md` or `.gitignore`) are skipped by default so Step 2 can merge them cleanly.
+
+### Step 2: Install the global cleanup skill (once per machine)
+
+```bash
+npx skills add k1ein-chen/Harness-Starter --skill harness-clean -g
+```
+
+Then open your project and tell your agent:
+
+```text
+Clean and harden this repo with harness-clean
+```
+
+The agent inventories all agent-facing text, classifies every rule, and **waits for your approval before editing**: enforceable rules become checks (in your existing linter/test suite, or as Node scripts under scripts/checks picked up by `gc-scan`), bad examples are fixed, `AGENTS.md` is trimmed under 3 KB, and a handover report is written.
+
+> Optional global skill for checking technical proposals before coding: `npx skills add k1ein-chen/Harness-Starter --skill tech-review -g`.
 
 ---
 
-## Quick Start
+## Workflow
 
-### Method 1: npm Install (Recommended)
-
-```bash
-npx harness-starter              # Install in current directory
-npx harness-starter /path/to/proj  # Install in target directory
-npx harness-starter --force      # Overwrite existing template files
+```mermaid
+flowchart LR
+  A["npx github:k1ein-chen/Harness-Starter"] --> B["Install kernel<br/>hooks + gc-scan + CI + handover"]
+  C["npx skills add ... -g<br/>Global harness-clean"] --> D["Inventory & clean repo"]
+  D --> E["Prune prose<br/>Shrink AGENTS.md"]
+  D --> F["Generate repo-specific checks"]
+  F --> B
+  B --> G["Continuous enforcement in dev & CI"]
+  G -.Drift / over budget.-> D
 ```
 
-### Method 2: Manual Clone
+## Core Components
 
-```bash
-# 1. Clone repository
-git clone https://github.com/k1ein-chen/Harness-Starter.git /tmp/harness
+| Module | Location | Responsibility |
+|---|---|---|
+| **Cleanup Skill (global)** | `skills/harness-clean/SKILL.md` | Inventory → classify → build & prove checks → prune prose → write report |
+| **Static Scanner & CI Gate** | `scripts/gc-scan.mjs` + `.github/workflows/harness-gc.yml` | Checks root-instruction budget (3 KB), lockfile sync, broken doc refs, handover index, debug residue, hook registry, and custom checks; every finding includes a fix hint |
+| **Safety Guardrails (Hooks)** | `.agents/hooks/pre-tool-check.mjs` | Blocks edits to `.env` and destructive commands (`rm -rf`, `Remove-Item -Recurse -Force`, `git push --force`) |
+| **Cold-Start Context** | `.agents/hooks/session-context.mjs` | Injects git status and the latest handover route summary on session start |
+| **Handoff Workflow (HDD)** | `.agents/skills/handover/SKILL.md` | Archives ADR / SOP / Handover docs in `docs/handovers/` and maintains the index |
+| **Goal Verification Gate** | `scripts/verify-goal.mjs` | Validates JSON goal specs (checks + forbidden paths) with a 3-failure circuit breaker |
+| **Mode Switch & Upgrades** | `scripts/mode.mjs` / `scripts/upgrade.mjs` | Temporarily relax command blocking; upgrade kernel files without touching user-owned files |
 
-# 2. Copy files to project
-cp -r /tmp/harness/.agents/ /tmp/harness/.claude/ /tmp/harness/scripts/ /tmp/harness/docs/ /tmp/harness/AGENTS.md /tmp/harness/CLAUDE.md /tmp/harness/.lsp.json /path/to/your-project/
-
-# 3. Verify health
-cd /path/to/your-project && node scripts/check.mjs
-```
+> **Compatibility**: `AGENTS.md`, `gc-scan`, `verify-goal`, `handover`, and `harness-clean` work with any coding agent (Claude Code, Codex, Cursor, Pi, etc.). `PreToolUse` / `SessionStart` hooks are verified against the **Claude Code** hook protocol.
 
 ---
 
-## Directory Structure
+## Installed Directory Structure
 
 ```text
 your-project/
-├── AGENTS.md                  # Unified behavior guidelines (Codex / Claude Code / Pi / dsh)
-├── CLAUDE.md                  # Claude entry facade: Declares stack + imports AGENTS.md
-├── .lsp.json                  # Language Server configuration
-├── .gitignore                  # Git ignore rules
+├── AGENTS.md                        # Minimal root instructions (commands + judgment calls, ≤ 3 KB)
+├── CLAUDE.md                        # Single-line facade: @AGENTS.md
+├── .lsp.json                        # Language Server config (optional)
+├── .gitignore                       # Ignores runtime state & upgrade backups
+├── .github/workflows/harness-gc.yml # Runs gc-scan --ci on push / PR
 │
-├── docs/                      # Documentation & Deliverables Center
-│   └── handovers/             #   - HDD Engineering Handover (README.md index table)
+├── docs/handovers/
+│   └── README.md                    # Handover index (user-owned, never overwritten on upgrade)
 │
-├── scripts/                   # Automated Tooling (Pure Node.js standard library)
-│   ├── check.mjs              # Environment & setup health check
-│   ├── gc-scan.mjs            # Static health scanner
-│   ├── verify-goal.mjs        # Goal verification gate
-│   ├── mode.mjs               # Mode / phase switch
-│   ├── init.mjs               # Project initializer
-│   └── upgrade.mjs            # Template upgrade engine
+├── scripts/                         # Pure Node.js standard library, zero runtime deps
+│   ├── manifest.mjs                 # Kernel vs user-owned file manifest
+│   ├── check.mjs                    # Environment & setup check
+│   ├── gc-scan.mjs                  # Static scanner (--inventory / --json / --ci)
+│   ├── verify-goal.mjs              # Goal verification gate
+│   ├── mode.mjs                     # Mode / phase switch
+│   ├── upgrade.mjs                  # Kernel upgrade engine (--dry-run supported)
+│   └── checks/                      # (Optional) Repo-specific checks *.mjs
 │
-├── .agents/                   # Universal Core Asset Center
-│   ├── hooks/                 # Safety interceptors & context scripts
-│   │   ├── pre-tool-check.mjs # Safety interceptor (.env protection & dangerous commands)
-│   │   ├── session-context.mjs# Cold start breakpoint injection
-│   │   ├── post-tool-check.mjs# (Optional) Auto-formatting
-│   │   ├── pre-compact.mjs    # (Optional) State checkpoint before compaction
-│   │   └── lib/harness-context.mjs # Shared utility functions
-│   └── skills/
-│       └── handover/          # Handover skill specification (ADR / SOP / Handover templates)
+├── .agents/
+│   ├── hooks/                       # Safety interceptors & session-start context
+│   └── skills/handover/             # Handover skill & ADR / SOP / Handover templates
 │
-└── .claude/                   # Claude Code First-Class Adapter Layer
-    ├── settings.json          # Hook routing registry
-    └── skills/                # Claude native Slash commands (harness-init / tech-review)
+└── .claude/
+    └── settings.json                # Claude Code hook registry
 ```
 
-> Optional hooks (post-tool-check / pre-compact) are off by default. Register them in `.claude/settings.json` to enable; `gc-scan` prints a ready-to-paste JSON snippet as an info finding.
+> Optional hooks (`post-tool-check.mjs` / `pre-compact.mjs`) are off by default. Follow the `gc-scan` info hint to register them in `.claude/settings.json`.
 
 ---
 
-## Common Workflows
+## Common Commands
 
-### 1. Task Handover and Wrap-up
-Prompt your Agent:
-```text
-Please hand over the current task (following the .agents/skills/handover/ specification)
-```
-The AI will verify physical changes (`git status -s`), generate a structured handover document with route summaries in `docs/handovers/`, and update the index table automatically.
-
-### 2. Project Health Scan
 ```bash
-# Run local console scan
+# Inventory all agent-facing text and byte sizes
+node scripts/gc-scan.mjs --inventory
+
+# Run static health scan (--json for JSON, --ci fails on critical)
 node scripts/gc-scan.mjs
-
-# Output structured JSON
-node scripts/gc-scan.mjs --json
-
-# CI Gate Check (non-zero exit on critical findings)
 node scripts/gc-scan.mjs --ci
-```
 
-### 3. Template Upgrade
-```bash
-# Preview changes without modifying files
+# Run environment check
+node scripts/check.mjs
+
+# Temporarily relax dangerous-command blocking (.env protection stays on)
+node scripts/mode.mjs mode tweak
+node scripts/mode.mjs mode full
+
+# Upgrade kernel files (never overwrites AGENTS.md, settings.json, or handover index)
 node scripts/upgrade.mjs --dry-run
-
-# Perform smart upgrade
 node scripts/upgrade.mjs
 ```
 

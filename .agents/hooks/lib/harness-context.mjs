@@ -166,16 +166,14 @@ export function getLatestHandoverSummary(projectRoot) {
  * @returns {{ exists: boolean, hasPlaceholders: boolean, file: string }}
  */
 export function getClaudeMdStatus(projectRoot) {
-  const claudePath = join(projectRoot, "CLAUDE.md");
-  const agentsPath = join(projectRoot, "AGENTS.md");
+  // CLAUDE.md 通常只是 @AGENTS.md 的门面，两个文件都要查占位符
+  const existing = ["CLAUDE.md", "AGENTS.md"].filter((f) => existsSync(join(projectRoot, f)));
+  if (existing.length === 0) return { exists: false, hasPlaceholders: false, file: "" };
 
-  const targetPath = existsSync(claudePath) ? claudePath : existsSync(agentsPath) ? agentsPath : null;
-  if (!targetPath) return { exists: false, hasPlaceholders: false, file: "" };
-
-  const content = readFileSync(targetPath, "utf-8");
+  const withPlaceholder = existing.find((f) => readFileSync(join(projectRoot, f), "utf-8").includes("【待填写"));
   return {
     exists: true,
-    hasPlaceholders: content.includes("【待填写"),
-    file: targetPath.endsWith("CLAUDE.md") ? "CLAUDE.md" : "AGENTS.md",
+    hasPlaceholders: Boolean(withPlaceholder),
+    file: withPlaceholder || existing[0],
   };
 }

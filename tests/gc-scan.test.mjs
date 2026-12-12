@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, vi } from "vitest";
-import { scan } from "../scripts/gc-scan.mjs";
+import { scan, inventoryAgentText } from "../scripts/gc-scan.mjs";
 import { createVirtualProject, Fixtures } from "./setup.mjs";
 
 const mockExecResults = globalThis.__gcMockExecResults || (globalThis.__gcMockExecResults = {});
@@ -128,6 +128,23 @@ describe("gc-scan: Dimension 2 — Git 状态", () => {
     const f = result.findings.find((f) => f.type === "debug_residue" && f.message.includes("console.log"));
     expect(f).toBeDefined();
     expect(f.severity).toBe("warning");
+    cleanup();
+  });
+
+  it("内核脚本与测试文件里新增的 console.log 不算残留，业务代码里的算", async () => {
+    const { projectRoot, cleanup } = createVirtualProject({ "AGENTS.md": Fixtures.completeAgentsMd });
+    setMockGit({
+      diff: [
+        "+++ b/scripts/gc-scan.mjs", "+  console.log('cli output');",
+        "+++ b/tests/a.test.mjs", "+  console.log('fixture'); debugger;",
+      ].join("\n"),
+    });
+    let result = await scan(projectRoot);
+    expect(result.findings.find((f) => f.type === "debug_residue")).toBeUndefined();
+
+    setMockGit({ diff: "+++ b/src/app.js\n+  console.log('oops');" });
+    result = await scan(projectRoot);
+    expect(result.findings.find((f) => f.type === "debug_residue")).toBeDefined();
     cleanup();
   });
 
@@ -319,6 +336,60 @@ describe("gc-scan: Dimension 10 — 交接索引一致性", () => {
     const types = result.findings.filter((f) => f.file === "docs/handovers/notes.md").map((f) => f.type).sort();
     expect(types).toEqual(["handover_bad_name", "handover_no_route_map", "handover_not_indexed"]);
     expect(result.findings.filter((f) => f.file === "docs/handovers/2026-01-01_ok.md")).toHaveLength(0);
+    cleanup();
+  });
+});
+
+// ── Dimension 11: 仓库专属检查 ──
+
+describe("gc-scan: Dimension 11 — scripts/checks/*.mjs", () => {
+  it("专属检查报告违规（附修复指南）；抛错的检查单独报告且不中断扫描", async () => {
+    const { projectRoot, cleanup } = createVirtualProject({
+      "AGENTS.md": "# ok",
+      "src/ui/Button.js": "import db from '../server/db.js'",
+      "scripts/checks/ui-no-server.mjs": [
+        "import { readFileSync } from 'fs';",
+        "import { join } from 'path';",
+        "export default (root) => readFileSync(join(root, 'src/ui/Button.js'), 'utf-8').includes('/server/')",
+        "  ? [{ file: 'src/ui/Button.js', message: 'UI 层直接引用了 server', fix: '改为调用 src/api/', severity: 'critical' }] : [];",
+      ].join("\n"),
+      "scripts/checks/broken.mjs": "export default () => { throw new Error('boom') }",
+    });
+    setMockGit();
+    const result = await scan(projectRoot);
+    const f = result.findings.find((f) => f.type === "custom:ui-no-server");
+    expect(f.severity).toBe("critical");
+    expect(f.detail).toContain("src/api/");
+    expect(result.findings.find((f) => f.type === "custom_check_error").message).toContain("boom");
+    cleanup();
+  });
+});
+
+// ── --inventory ──
+
+describe("gc-scan: inventoryAgentText", () => {
+  it("按加载方式分类，忽略 README 与交接归档", () => {
+    const { projectRoot, cleanup } = createVirtualProject({
+      "AGENTS.md": "a",
+      ".cursorrules": "b",
+      "packages/web/AGENTS.md": "c",
+      ".cursor/rules/style.mdc": "d",
+      ".claude/skills/x/SKILL.md": "e",
+      ".claude/commands/deploy.md": "f",
+      "docs/architecture.md": "g",
+      "docs/handovers/2026-01-01_x.md": "h",
+      "README.md": "i",
+    });
+    const byPath = Object.fromEntries(inventoryAgentText(projectRoot).map((i) => [i.path, i.category]));
+    expect(byPath).toEqual({
+      "AGENTS.md": "always",
+      ".cursorrules": "always",
+      "packages/web/AGENTS.md": "scoped",
+      ".cursor/rules/style.mdc": "rules",
+      ".claude/skills/x/SKILL.md": "on-demand",
+      ".claude/commands/deploy.md": "on-demand",
+      "docs/architecture.md": "docs",
+    });
     cleanup();
   });
 });

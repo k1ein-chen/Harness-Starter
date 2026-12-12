@@ -1,54 +1,82 @@
 /**
- * tests/upgrade.test.mjs — upgrade.mjs 版本跟踪测试
- *
- * 测试文件分类逻辑，不涉及网络操作（mock git clone）。
+ * tests/upgrade.test.mjs — manifest 契约 + upgrade.mjs 离线端到端（--source 本仓库）
  */
 
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
+import { execSync } from "child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { join, dirname } from "path";
+import { tmpdir } from "os";
+import { randomUUID } from "crypto";
+import { fileURLToPath } from "url";
+import { KERNEL_FILES } from "../scripts/manifest.mjs";
 
-// Mock child_process to avoid network calls
-vi.mock("child_process", () => ({
-  execSync: vi.fn((cmd) => {
-    const cmdStr = String(cmd);
-    // git version check
-    if (cmdStr.includes("git --version")) return "git version 2.40.0";
-    // git archive — simulate failure (will trigger clone fallback)
-    if (cmdStr.includes("git archive")) throw new Error("simulated failure");
-    // git clone — no-op
-    if (cmdStr.includes("git clone")) return "";
-    // rm -rf — no-op
-    if (cmdStr.includes("rm -rf")) return "";
-  }),
-}));
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-// We don't run the full upgrade script (it requires network),
-// but we test the shared logic patterns used by it.
-describe("upgrade.mjs: 版本跟踪逻辑", () => {
-  it("--dry-run 参数被脚本接受", () => {
-    // This test validates the argument parsing pattern exists
-    // The actual script requires GitHub access so we test the interface
-    const args = ["--dry-run"];
-    expect(args.includes("--dry-run")).toBe(true);
+describe("manifest.mjs 契约", () => {
+  it("每个 src 都在仓库里真实存在，dest 不重复", () => {
+    for (const f of KERNEL_FILES) expect(existsSync(join(repoRoot, f.src)), f.src).toBe(true);
+    const dests = KERNEL_FILES.map((f) => f.dest);
+    expect(new Set(dests).size).toBe(dests.length);
   });
 
-  it("版本文件结构符合预期", () => {
-    // Validate the expected .harness-version structure
-    const expectedKeys = ["version", "installed"];
-    const sample = { version: "1.0.0", installed: "2026-01-01T00:00:00Z" };
-    for (const key of expectedKeys) {
-      expect(sample).toHaveProperty(key);
+  it("每个 src 都会被 npm 打包（npx github: 安装走的就是打包结果）", () => {
+    const packed = JSON.parse(execSync("npm pack --dry-run --json", { cwd: repoRoot, encoding: "utf-8", stdio: ["pipe", "pipe", "ignore"] }))[0].files.map((f) => f.path);
+    for (const f of KERNEL_FILES) expect(packed, `${f.src} 不在 package.json files 里`).toContain(f.src);
+  }, 30000);
+
+  it("用户数据只装一次，永不随升级覆盖", () => {
+    const owned = KERNEL_FILES.filter((f) => f.userOwned).map((f) => f.dest);
+    for (const d of ["AGENTS.md", "CLAUDE.md", ".claude/settings.json", "docs/handovers/README.md"]) {
+      expect(owned).toContain(d);
     }
-    expect(sample.version).toMatch(/^\d+\.\d+\.\d+/);
   });
 
-  it("文件分类逻辑：5 种状态", () => {
-    const categories = [
-      "unchanged",           // same content, no update needed
-      "upstream-newer-modified", // content differs, user may have changed
-      "upstream-new",        // not local but exists upstream
-      "locally-new",         // local only, not in upstream
-      "differs",             // content differs, no version tracking (fallback)
-    ];
-    expect(categories.length).toBe(5);
+  it("不会把本仓库自身的文件装进用户项目", () => {
+    const dests = KERNEL_FILES.map((f) => f.dest);
+    for (const d of ["package.json", "README.md", "LICENSE", "scripts/init.mjs", ".github/workflows/harness-check.yml"]) {
+      expect(dests).not.toContain(d);
+    }
+  });
+});
+
+describe("upgrade.mjs 端到端（离线）", () => {
+  function setup() {
+    const target = join(tmpdir(), "harness-upgrade-" + randomUUID().slice(0, 8));
+    mkdirSync(target, { recursive: true });
+    execSync(`node "${join(repoRoot, "scripts/init.mjs")}" "${target}"`, { encoding: "utf-8" });
+    writeFileSync(join(target, "package.json"), '{"name":"user-app"}', "utf-8");
+    writeFileSync(join(target, "AGENTS.md"), "# 用户自己的规则", "utf-8");
+    writeFileSync(join(target, "scripts/gc-scan.mjs"), "// 旧版本", "utf-8");
+    return target;
+  }
+  const upgrade = (target, extra = "") =>
+    execSync(`node "${join(target, "scripts/upgrade.mjs")}" --source "${repoRoot}" ${extra}`, { encoding: "utf-8" });
+
+  it("--dry-run 不改任何文件", () => {
+    const target = setup();
+    try {
+      const out = upgrade(target, "--dry-run");
+      expect(out).toContain("scripts/gc-scan.mjs");
+      expect(readFileSync(join(target, "scripts/gc-scan.mjs"), "utf-8")).toBe("// 旧版本");
+    } finally {
+      rmSync(target, { recursive: true, force: true });
+    }
+  });
+
+  it("更新内核文件并备份；用户的 AGENTS.md / package.json 原样保留", () => {
+    const target = setup();
+    try {
+      upgrade(target);
+      expect(readFileSync(join(target, "scripts/gc-scan.mjs"), "utf-8")).toBe(
+        readFileSync(join(repoRoot, "scripts/gc-scan.mjs"), "utf-8")
+      );
+      expect(readFileSync(join(target, ".harness/.upgrade-backups/scripts_gc-scan.mjs"), "utf-8")).toBe("// 旧版本");
+      expect(readFileSync(join(target, "AGENTS.md"), "utf-8")).toBe("# 用户自己的规则");
+      expect(readFileSync(join(target, "package.json"), "utf-8")).toBe('{"name":"user-app"}');
+      expect(JSON.parse(readFileSync(join(target, ".harness/version.json"), "utf-8"))).toHaveProperty("upgraded");
+    } finally {
+      rmSync(target, { recursive: true, force: true });
+    }
   });
 });

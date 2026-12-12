@@ -91,7 +91,7 @@ export function check(projectRoot) {
   // ── 5. LSP 配置 ──────────────────────────
 
   const lspOk = existsSync(join(root, ".lsp.json"));
-  checks.push({ name: ".lsp.json", ok: lspOk, hint: lspOk ? "" : "缺少 .lsp.json" });
+  checks.push({ name: ".lsp.json（可选）", ok: lspOk, hint: lspOk ? "" : "缺少 .lsp.json" });
 
   // ── 6. 项目语言与 LSP 服务检查 ───────────
 
@@ -138,14 +138,7 @@ export function check(projectRoot) {
     });
   }
 
-  // ── 7. npm 分发与初始化脚本 ──────────────
-
-  const packageJsonOk = existsSync(join(root, "package.json"));
-  const initScriptOk = existsSync(join(root, "scripts/init.mjs"));
-  checks.push({ name: "npm 分发 (package.json)", ok: packageJsonOk, hint: packageJsonOk ? "" : "缺少 package.json" });
-  checks.push({ name: "npm init 脚本", ok: initScriptOk, hint: initScriptOk ? "" : "缺少 init.mjs" });
-
-  // ── 8. GC 扫描脚本检查 ───────────────────
+  // ── 7. GC 扫描脚本检查 ───────────────────
 
   const gcScanOk = existsSync(join(root, "scripts/gc-scan.mjs"));
   checks.push({ name: "gc-scan.mjs（可选）", ok: gcScanOk, hint: gcScanOk ? "" : "缺少 GC 扫描脚本" });

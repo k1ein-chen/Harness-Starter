@@ -6,4 +6,5 @@
 
 | 归档日期 | 文档索引 | 核心主题摘要 | 状态标签 |
 | :--- | :--- | :--- | :--- |
+| 2026-12-12 | [2026-12-12 小内核拆分与 harness-clean 清洗技能](./2026-12-12_kernel_and_harness_clean.md) | 拆出 `template/` 与统一 `manifest.mjs`，修复 GitHub 安装/升级/CI 断点，新增 `gc-scan --inventory` 与 `scripts/checks/*.mjs` 扩展点，编写全局 `harness-clean` 技能并在示例仓库完整演练。 | 待合入 (Review) |
 | 2026-12-12 | [2026-12-12 自我审计（no-prose）](./2026-12-12_self_audit_no_prose.md) | 按 poteto 思路审计全仓库：修复从未生效的 PreToolUse hook，把文字规则改写成 gc-scan / 脚本 / 测试，根指令从 4.4 KB 压到 1.4 KB。 | 待合入 (Review) |

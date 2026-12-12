@@ -2,17 +2,17 @@
 
 # Harness Starter
 
-轻量、可控的 **AI Agent Harness 工程化脚手架**  
-为 AI 编程助手提供操作安全护栏（Hooks）、统一行为准则（`AGENTS.md`）与任务交接流（HDD）
+**小内核 + 清洗 Skill** 的 AI Agent 工程脚手架  
+把写给 Agent 看的冗长文字规则，变成持续生效的脚本、测试与安全拦截
 
 <p>
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License">
-  <img src="https://img.shields.io/badge/agent-Codex%20%7C%20Claude%20Code%20%7C%20Pi%20%7C%20dsh-blue" alt="Multi-Agent">
-  <img src="https://img.shields.io/badge/tests-99%20passing-brightgreen" alt="99 tests passing">
+  <img src="https://img.shields.io/badge/agent-Claude%20Code%20%7C%20Codex%20%7C%20Cursor-blue" alt="Multi-Agent">
+  <img src="https://img.shields.io/badge/tests-107%20passing-brightgreen" alt="107 tests passing">
 </p>
 
-> **Agent 架构模型**：`Agent = LLM (模型计算) + Harness (控制底盘)`  
-> 兼容 **OpenAI Codex、Claude Code、Pi Coding Agent、DeepSeek dsh、ZCode** 等主流 Agent 运行环境。
+> **核心思路**：自然语言规则是约束 Agent 最不可靠的一层。  
+> 先用全局 `harness-clean` Skill 清洗仓库——把能机器检查的规则写成代码、删掉复述与废话、只留一份极简 `AGENTS.md`；再由装进仓库的小内核长期把关。
 
 <br>
 
@@ -24,134 +24,118 @@ https://github.com/k1ein-chen/Harness-Starter
 
 ---
 
-## 核心特性
+## 快速开始（两步）
 
-- **短根指令 + 机器强制（`AGENTS.md`）**：根指令只写命令和机器查不了的判断原则（预算 3 KB，由 `gc-scan` 把关）。能机器检查的规则一律交给 hooks / 脚本 / 测试，不写成文字。
-- **任务交接工作流（HDD - Handoff-Driven Development）**：内置 `handover` 技能规范，阶段任务或收工时一键归档高保真文档（ADR / SOP / Handover），自动生成倒序索引表与路由导引。
-- **操作安全护栏（Hooks）**：
-  - `PreToolUse`：物理级硬拦截，禁止 AI 擅自修改 `.env` 等敏感文件，拦截 `rm -rf` 等破坏性命令。
-  - `SessionStart`：新会话 5ms 极速冷启动，自动提取最新交接断点（具备空仓平滑降级，不破坏 Prompt 缓存）。
-- **静态健康巡检（`gc-scan.mjs`）**：确定性扫描根指令预算、Git 状态与调试残留、依赖与 lock 文件是否同步、Hook 注册、文档引用失效、交接索引一致性等；每条告警都附带修复方法。
-- **目标验收门（`verify-goal.mjs`）**：用 JSON 写清目标、验证命令和禁改路径，脚本逐条验证；连续 3 次失败自动熔断。
-- **模式切换（`mode.mjs`）**：`node scripts/mode.mjs mode tweak` 临时放行危险命令拦截（.env 保护始终生效）。
-- **平滑升级机制（`upgrade.mjs`）**：基于版本跟踪（`.harness/version.json`）与 `--dry-run` 预览，智能区分用户自定义内容与模板默认配置。
+### 第一步：往项目里装入内核
+
+```bash
+npx github:k1ein-chen/Harness-Starter                  # 安装到当前目录
+npx github:k1ein-chen/Harness-Starter /path/to/project # 安装到指定目录
+npx github:k1ein-chen/Harness-Starter --force          # 覆盖已有文件
+```
+
+已有文件（例如你原来的 `AGENTS.md`、`.gitignore`）默认跳过不覆盖，交给第二步合并。
+
+### 第二步：装入全局清洗 Skill（每台电脑只需一次）
+
+```bash
+npx skills add k1ein-chen/Harness-Starter --skill harness-clean -g
+```
+
+然后打开你的项目，对 Agent 说：
+
+```text
+帮我用 harness-clean 清洗这个仓库
+```
+
+Agent 会先盘点所有写给 AI 的文字、分类出方案，**等你确认后再动手**：把可强制的规则改写成检查（优先接入项目已有的 linter/测试，没有就放进 scripts/checks 目录由 `gc-scan` 自动执行），修掉坏例子，把 `AGENTS.md` 压到 3 KB 以内，最后输出清洗报告。
+
+> 也可顺手安装全局技术方案审查 Skill：`npx skills add k1ein-chen/Harness-Starter --skill tech-review -g`。
 
 ---
 
-## 架构流程
+## 整体流程
 
 ```mermaid
-flowchart TD
-  A[AGENTS.md 行为准则] --> B[docs/handovers/ 任务交接中心]
-  B --> C[SessionStart 冷启动注入]
-  C --> D[AI 执行任务]
-  D --> E[PreToolUse 安全拦截: 防改 .env / 防误删]
-  E --> F[执行工具]
-  F --> G[收工沉淀交接卡]
-  G --> B
+flowchart LR
+  A["npx github:k1ein-chen/Harness-Starter"] --> B["装入内核<br/>hooks + gc-scan + CI + handover"]
+  C["npx skills add ... -g<br/>全局 harness-clean"] --> D["盘点并清洗仓库"]
+  D --> E["删除复述与废话<br/>压短 AGENTS.md"]
+  D --> F["生成仓库专属检查"]
+  F --> B
+  B --> G["日常开发与 CI 持续把关"]
+  G -.发现漂移 / 规则超长.-> D
 ```
 
-| 模块 | 载体 | 核心职责 |
+## 核心组件
+
+| 模块 | 位置 | 作用 |
 |---|---|---|
-| **行为准则** | `AGENTS.md` | 明确思考准则、代码最小化约束、修改范围与交接规范 |
-| **交接中心** | `docs/handovers/` | 沉淀 ADR 架构决策、SOP 运维手册与 Handover 研发交接卡 |
-| **安全护栏** | `.agents/hooks/pre-tool-check.mjs` | 毫秒级阻断高危操作，保护关键配置文件 |
-| **冷启动注入** | `.agents/hooks/session-context.mjs` | 读取最新交接断点并注入新会话（空仓平滑降级） |
-| **健康体检** | `scripts/gc-scan.mjs` | 独立运行的静态规则、Git 状态与代码质量巡检 |
+| **清洗 Skill（全局）** | `skills/harness-clean/SKILL.md` | 盘点 → 分类 → 生成检查并验证生效 → 精简文字 → 输出报告 |
+| **静态体检 & CI 门禁** | `scripts/gc-scan.mjs` + `.github/workflows/harness-gc.yml` | 检查根指令预算（3 KB）、lock 文件同步、文档失效引用、交接索引、调试残留、Hook 注册，并自动运行专属检查；每条告警都附修复方法 |
+| **安全护栏（Hooks）** | `.agents/hooks/pre-tool-check.mjs` | 拦截改 `.env`、拦截 `rm -rf` / `Remove-Item -Recurse -Force` / `git push --force` |
+| **冷启动断点注入** | `.agents/hooks/session-context.mjs` | 新会话自动注入分支状态与最新交接卡摘要 |
+| **任务交接（HDD）** | `.agents/skills/handover/SKILL.md` | 收工或阶段完成时沉淀 ADR / SOP / Handover 到 `docs/handovers/` 并维护索引 |
+| **目标验收门** | `scripts/verify-goal.mjs` | 用 JSON 定义目标、验证命令和禁改路径，连续 3 次失败自动熔断 |
+| **模式切换 & 升级** | `scripts/mode.mjs` / `scripts/upgrade.mjs` | 临时放宽危险命令拦截；只升级内核文件，永不覆盖用户自有的 `AGENTS.md` 等配置 |
+
+> **兼容性说明**：`AGENTS.md`、`gc-scan`、`verify-goal`、`handover` 与 `harness-clean` 适用于所有主流 Agent（Claude Code、Codex、Cursor、Pi 等）；`PreToolUse` / `SessionStart` Hook 目前已按 **Claude Code** 协议实测验证。
 
 ---
 
-## 快速开始
-
-### 方式一：npm 一键安装（推荐）
-
-```bash
-npx harness-starter              # 安装到当前目录
-npx harness-starter /path/to/proj  # 安装到指定目录
-npx harness-starter --force      # 覆盖已有文件
-```
-
-### 方式二：手动复制
-
-```bash
-# 1. 克隆模板
-git clone https://github.com/k1ein-chen/Harness-Starter.git /tmp/harness
-
-# 2. 复制到目标项目
-cp -r /tmp/harness/.agents/ /tmp/harness/.claude/ /tmp/harness/scripts/ /tmp/harness/docs/ /tmp/harness/AGENTS.md /tmp/harness/CLAUDE.md /tmp/harness/.lsp.json /path/to/your-project/
-
-# 3. 验证环境
-cd /path/to/your-project && node scripts/check.mjs
-```
-
----
-
-## 目录结构
+## 装进用户项目的目录结构
 
 ```text
 your-project/
-├── AGENTS.md                  # 统一行为准则 (Codex / Claude Code / Pi / dsh 通用)
-├── CLAUDE.md                  # Claude 门面：声明技术栈 + 引入 AGENTS.md
-├── .lsp.json                  # LSP 语言服务配置
-├── .gitignore                  # Git 忽略配置
+├── AGENTS.md                        # 极简根指令（命令 + 机器查不了的判断原则，≤ 3 KB）
+├── CLAUDE.md                        # 一行门面：@AGENTS.md
+├── .lsp.json                        # LSP 语言服务配置（可选）
+├── .gitignore                       # 忽略运行态与备份目录
+├── .github/workflows/harness-gc.yml # Push / PR 自动跑 gc-scan --ci
 │
-├── docs/                      # 文档与交付中心
-│   └── handovers/             #   - 任务交接记录 (README.md 倒序索引)
+├── docs/handovers/
+│   └── README.md                    # 交接归档索引（用户自有，升级不覆盖）
 │
-├── scripts/                   # 自动化脚本 (纯 Node.js 标准库)
-│   ├── check.mjs              # 环境与配置检查
-│   ├── gc-scan.mjs            # 静态健康巡检
-│   ├── verify-goal.mjs        # 目标验收门
-│   ├── mode.mjs               # 模式/阶段切换
-│   ├── init.mjs               # 项目初始化脚本
-│   └── upgrade.mjs            # 模板版本升级
+├── scripts/                         # 纯 Node.js 标准库，零运行时依赖
+│   ├── manifest.mjs                 # 内核与用户自有文件清单
+│   ├── check.mjs                    # 环境与配置检查
+│   ├── gc-scan.mjs                  # 静态体检（含 --inventory / --json / --ci）
+│   ├── verify-goal.mjs              # 目标验收门
+│   ├── mode.mjs                     # 模式/阶段切换
+│   ├── upgrade.mjs                  # 内核升级（支持 --dry-run）
+│   └── checks/                      # （按需创建）清洗生成的仓库专属检查 *.mjs
 │
-├── .agents/                   # 通用核心资产
-│   ├── hooks/                 # 安全拦截与冷启动注入脚本
-│   │   ├── pre-tool-check.mjs # 敏感文件与危险命令拦截
-│   │   ├── session-context.mjs# 会话冷启动断点注入
-│   │   ├── post-tool-check.mjs# (可选) 代码自动格式化
-│   │   ├── pre-compact.mjs    # (可选) 会话压缩前状态快照
-│   │   └── lib/harness-context.mjs # 共享工具函数
-│   └── skills/
-│       └── handover/          # 交接技能规范 (ADR / SOP / Handover 模板)
+├── .agents/
+│   ├── hooks/                       # 安全拦截与冷启动注入
+│   └── skills/handover/             # 交接技能与 ADR / SOP / Handover 模板
 │
-└── .claude/                   # Claude Code 适配层
-    ├── settings.json          # Hook 注册配置
-    └── skills/                # Claude 原生 Slash 命令 (harness-init / tech-review)
+└── .claude/
+    └── settings.json                # Claude Code Hook 注册配置
 ```
 
-> 可选 Hook（post-tool-check / pre-compact）默认不启用。要启用，就在 `.claude/settings.json` 里注册；`gc-scan` 的 info 里会给出可以直接粘贴的 JSON 片段。
+> 可选 Hook（`post-tool-check.mjs` / `pre-compact.mjs`）默认不启用。要启用，按 `gc-scan` 的 info 提示把 JSON 片段粘贴进 `.claude/settings.json` 即可。
 
 ---
 
-## 常用工作流
+## 常用命令
 
-### 1. 任务交接与收工归档
-在任何 Agent 中直接说明：
-```text
-帮我交接一下当前任务（参考 .agents/skills/handover/ 规范）
-```
-AI 会自动读取实际变更（`git status -s`），生成包含【路由式摘要】的高保真交接文档至 `docs/handovers/`，并自动更新索引。
-
-### 2. 项目健康巡检
 ```bash
-# 本地控制台检查
+# 盘点仓库里所有写给 Agent 的文字及字节数
+node scripts/gc-scan.mjs --inventory
+
+# 静态健康体检（--json 输出结构化结果，--ci 遇到 critical 非零退出）
 node scripts/gc-scan.mjs
-
-# 输出结构化 JSON
-node scripts/gc-scan.mjs --json
-
-# CI 门禁检查（存在 critical 告警则非零退出）
 node scripts/gc-scan.mjs --ci
-```
 
-### 3. 模板升级
-```bash
-# 预览更新内容（不修改文件）
+# 环境检查
+node scripts/check.mjs
+
+# 临时放宽危险命令拦截（.env 保护始终生效）
+node scripts/mode.mjs mode tweak
+node scripts/mode.mjs mode full
+
+# 升级内核（先预览，不覆盖 AGENTS.md、settings.json、交接索引）
 node scripts/upgrade.mjs --dry-run
-
-# 执行智能升级
 node scripts/upgrade.mjs
 ```
 

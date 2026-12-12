@@ -1,0 +1,13 @@
+name: Harness GC
+on: [push, pull_request]
+
+jobs:
+  gc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Harness GC scan (fails on critical)
+        run: node scripts/gc-scan.mjs --ci

@@ -1,0 +1,7 @@
+node_modules/
+.harness/state.json
+.harness/goal-state.json
+.harness/.upgrade-backups/
+.harness/.upgrade-tmp/
+.DS_Store
+Thumbs.db

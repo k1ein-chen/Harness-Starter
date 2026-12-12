@@ -25,15 +25,12 @@
     "vitest": "^2.1.9"
   },
   "files": [
-    "AGENTS.md",
-    "CLAUDE.md",
-    ".lsp.json",
-    ".gitignore",
+    "template/",
     "scripts/",
-    "docs/",
     ".agents/",
-    ".claude/",
-    ".github/",
+    ".claude/settings.json",
+    ".github/workflows/harness-gc.yml",
+    ".lsp.json",
     "README.md",
     "README.en.md"
   ]
