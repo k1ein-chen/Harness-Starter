@@ -2,29 +2,15 @@
   "hooks": {
     "PreToolUse": [
       {
-        "type": "command",
-        "command": "node .agents/hooks/pre-tool-check.mjs"
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell",
+        "hooks": [{ "type": "command", "command": "node .agents/hooks/pre-tool-check.mjs" }]
       }
     ],
     "SessionStart": [
       {
-        "type": "command",
-        "command": "node .agents/hooks/session-context.mjs"
+        "hooks": [{ "type": "command", "command": "node .agents/hooks/session-context.mjs" }]
       }
     ]
-    // L3 进阶：取消注释以下 Hook 启用
-    // "PostToolUse": [
-    //   {
-    //     "matcher": "",
-    //     "hooks": [{"type": "command", "command": "node .agents/hooks/post-tool-check.mjs"}]
-    //   }
-    // ],
-    // "PreCompact": [
-    //   {
-    //     "matcher": "",
-    //     "hooks": [{"type": "command", "command": "node .agents/hooks/pre-compact.mjs"}]
-    //   }
-    // ]
   },
   "env": {
     "ENABLE_PROMPT_CACHING_1H": "1",

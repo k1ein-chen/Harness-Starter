@@ -31,9 +31,9 @@
 ## 3. 涉及文件与改动清单
 > *注：仅记录物理核验真实存在的文件；大体量数据底册与日志优先通过脚本抽样或 grep 检索，避免全量载入。*
 
-- **代码与配置变更**（请附带真实存在的绝对路径链接）：
-  - [`path/to/file.py`](file:///c:/fatebase/path/to/file.py) - 核心改动摘要
-  - [`path/to/config.json`](file:///c:/fatebase/path/to/config.json) - 参数变更说明
+- **代码与配置变更**（附可点击的相对路径链接）：
+  - [`path/to/file.py`](path/to/file.py) - 核心改动摘要
+  - [`path/to/config.json`](path/to/config.json) - 参数变更说明
 - **产出数据与数据底册**：
   - `path/to/output.jsonl` - 产物说明（大型数据建议通过流式/抽样读取）
 

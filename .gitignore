@@ -3,6 +3,8 @@ node_modules/
 .harness/loops/
 .harness/.upgrade-backups/
 .harness/.upgrade-tmp/
+.harness/state.json
+.harness/goal-state.json
 .claude/reviews/
 .claude/loops/
 .claude/.upgrade-backups/

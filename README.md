@@ -8,7 +8,7 @@
 <p>
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License">
   <img src="https://img.shields.io/badge/agent-Codex%20%7C%20Claude%20Code%20%7C%20Pi%20%7C%20dsh-blue" alt="Multi-Agent">
-  <img src="https://img.shields.io/badge/tests-56%20passing-brightgreen" alt="56 tests passing">
+  <img src="https://img.shields.io/badge/tests-99%20passing-brightgreen" alt="99 tests passing">
 </p>
 
 > **Agent 架构模型**：`Agent = LLM (模型计算) + Harness (控制底盘)`  
@@ -26,12 +26,14 @@ https://github.com/k1ein-chen/Harness-Starter
 
 ## 核心特性
 
-- **统一行为规范（`AGENTS.md`）**：沉淀 Karpathy 编码准则、代码最小化原则（YAGNI）、局部精准修改（Surgical Changes）与硬性目标定义规范，作为全项目 Agent 的统一基准。
+- **短根指令 + 机器强制（`AGENTS.md`）**：根指令只写命令和机器查不了的判断原则（预算 3 KB，由 `gc-scan` 把关）。能机器检查的规则一律交给 hooks / 脚本 / 测试，不写成文字。
 - **任务交接工作流（HDD - Handoff-Driven Development）**：内置 `handover` 技能规范，阶段任务或收工时一键归档高保真文档（ADR / SOP / Handover），自动生成倒序索引表与路由导引。
 - **操作安全护栏（Hooks）**：
   - `PreToolUse`：物理级硬拦截，禁止 AI 擅自修改 `.env` 等敏感文件，拦截 `rm -rf` 等破坏性命令。
   - `SessionStart`：新会话 5ms 极速冷启动，自动提取最新交接断点（具备空仓平滑降级，不破坏 Prompt 缓存）。
-- **静态健康巡检（`gc-scan.mjs`）**：确定性的静态代码与环境扫描器，检查规则完整性、Git 状态、调试残留、TODO 密度与 LSP 配置。
+- **静态健康巡检（`gc-scan.mjs`）**：确定性扫描根指令预算、Git 状态与调试残留、依赖与 lock 文件是否同步、Hook 注册、文档引用失效、交接索引一致性等；每条告警都附带修复方法。
+- **目标验收门（`verify-goal.mjs`）**：用 JSON 写清目标、验证命令和禁改路径，脚本逐条验证；连续 3 次失败自动熔断。
+- **模式切换（`mode.mjs`）**：`node scripts/mode.mjs mode tweak` 临时放行危险命令拦截（.env 保护始终生效）。
 - **平滑升级机制（`upgrade.mjs`）**：基于版本跟踪（`.harness/version.json`）与 `--dry-run` 预览，智能区分用户自定义内容与模板默认配置。
 
 ---
@@ -94,12 +96,13 @@ your-project/
 ├── .gitignore                  # Git 忽略配置
 │
 ├── docs/                      # 文档与交付中心
-│   ├── handovers/             #   - 任务交接记录 (README.md 倒序索引)
-│   └── guides/                #   - 工程指南 (成熟度模型 / 目标定义 / 循环模板)
+│   └── handovers/             #   - 任务交接记录 (README.md 倒序索引)
 │
 ├── scripts/                   # 自动化脚本 (纯 Node.js 标准库)
 │   ├── check.mjs              # 环境与配置检查
 │   ├── gc-scan.mjs            # 静态健康巡检
+│   ├── verify-goal.mjs        # 目标验收门
+│   ├── mode.mjs               # 模式/阶段切换
 │   ├── init.mjs               # 项目初始化脚本
 │   └── upgrade.mjs            # 模板版本升级
 │
@@ -115,8 +118,10 @@ your-project/
 │
 └── .claude/                   # Claude Code 适配层
     ├── settings.json          # Hook 注册配置
-    └── skills/                # Claude 原生 Slash 命令 (harness-init / harness-mode 等)
+    └── skills/                # Claude 原生 Slash 命令 (harness-init / tech-review)
 ```
+
+> 可选 Hook（post-tool-check / pre-compact）默认不启用。要启用，就在 `.claude/settings.json` 里注册；`gc-scan` 的 info 里会给出可以直接粘贴的 JSON 片段。
 
 ---
 

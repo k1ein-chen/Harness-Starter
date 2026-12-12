@@ -47,6 +47,19 @@ describe("init.mjs: 基础安装", () => {
     }
   });
 
+  it("全新安装后的项目通过 gc-scan：文档引用无失效、根指令在预算内", async () => {
+    const target = createTempDir();
+    try {
+      execSync(`node "${initScript}" "${target}"`, { cwd: projectRoot, encoding: "utf-8", timeout: 10000 });
+      const { scan } = await import("../scripts/gc-scan.mjs");
+      const result = await scan(target);
+      const bad = result.findings.filter((f) => ["doc_ref_broken", "root_over_budget", "settings_invalid"].includes(f.type));
+      expect(bad.map((f) => `${f.file}: ${f.message}`)).toEqual([]);
+    } finally {
+      cleanup(target);
+    }
+  });
+
   it("安装后写入版本标记", () => {
     const target = createTempDir();
     try {

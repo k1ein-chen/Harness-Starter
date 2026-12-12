@@ -35,13 +35,11 @@ const FILES = [
   { src: "scripts/check.mjs", dir: false },
   { src: "scripts/init.mjs", dir: false },
   { src: "scripts/gc-scan.mjs", dir: false },
+  { src: "scripts/mode.mjs", dir: false },
+  { src: "scripts/verify-goal.mjs", dir: false },
 
-  // 3. HDD 交付中心与指南
+  // 3. HDD 交付中心
   { src: "docs/handovers/README.md", dir: false },
-  { src: "docs/guides/goal-definition-guide.md", dir: false },
-  { src: "docs/guides/maturity-roadmap.md", dir: false },
-  { src: "docs/guides/loop-templates.md", dir: false },
-  { src: "docs/guides/extension-catalog.md", dir: false },
 
   // 4. Hook 路由配置
   { src: ".claude/settings.json", dir: false },
@@ -59,7 +57,6 @@ const FILES = [
 
   // 7. 辅助向导 Skill
   { src: ".claude/skills/harness-init/SKILL.md", dir: false },
-  { src: ".claude/skills/harness-mode/SKILL.md", dir: false },
 ];
 
 console.log("\n=== Harness Starter 安装 ===\n");
@@ -91,7 +88,13 @@ for (const { src, dir } of FILES) {
   try {
     const destDir = dirname(destPath);
     if (!existsSync(destDir)) mkdirSync(destDir, { recursive: true });
-    cpSync(srcPath, destPath, { recursive: dir });
+    if (src === "docs/handovers/README.md") {
+      // 只装空索引：模板仓库自己的交接记录不属于目标项目
+      const blank = readFileSync(srcPath, "utf-8").replace(/^\|\s*\d{4}-\d{2}-\d{2}\s*\|.*\r?\n?/gm, "");
+      writeFileSync(destPath, blank, "utf-8");
+    } else {
+      cpSync(srcPath, destPath, { recursive: dir });
+    }
     console.log(`✅ 已安装: ${src}`);
     installed++;
   } catch (e) {

@@ -8,7 +8,7 @@ Equips AI coding assistants with operational safety guardrails (Hooks), unified 
 <p>
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License">
   <img src="https://img.shields.io/badge/agent-Codex%20%7C%20Claude%20Code%20%7C%20Pi%20%7C%20dsh-blue" alt="Multi-Agent">
-  <img src="https://img.shields.io/badge/tests-56%20passing-brightgreen" alt="56 tests passing">
+  <img src="https://img.shields.io/badge/tests-99%20passing-brightgreen" alt="99 tests passing">
 </p>
 
 > **Agent Architecture Model**: `Agent = LLM (Compute/Brain) + Harness (Control/Chassis)`  
@@ -24,12 +24,14 @@ https://github.com/k1ein-chen/Harness-Starter
 
 ## Key Features
 
-- **Unified Guidelines (`AGENTS.md`)**: Encapsulates Karpathy principles, minimal code rules (YAGNI), localized surgical changes, and strict goal verification definitions as the baseline for all AI agents.
+- **Short root instructions + machine enforcement (`AGENTS.md`)**: Root instructions only hold commands and judgment calls a machine can't check (3 KB budget, gated by `gc-scan`). Anything mechanically checkable lives in hooks / scripts / tests instead of prose.
 - **Handoff-Driven Development (HDD)**: Built-in `handover` skill specification. Milestone completions and daily wrap-ups archive high-fidelity engineering records (ADR / SOP / Handover) with an automated reverse index table and route summaries.
 - **Operational Safety Guardrails (Hooks)**:
   - `PreToolUse`: Hardware-level physical interceptor. Deterministically blocks modifications to `.env` files and destructive commands like `rm -rf`.
   - `SessionStart`: 5ms instant cold start. Injects the latest handover route summary (includes graceful empty-repo fallback, 100% prompt cache friendly).
-- **Static Health Scanner (`gc-scan.mjs`)**: Hallucination-free static code and environment scanner. Verifies rule integrity, Git status, debug residue, TODO cluster density, LSP, and TypeScript types.
+- **Static Health Scanner (`gc-scan.mjs`)**: Deterministic checks for root-instruction budget, Git status and debug residue, dependency/lockfile sync, hook registration, broken doc references, and handover index consistency. Every finding includes a fix hint.
+- **Goal Verification Gate (`verify-goal.mjs`)**: Describe goal, check commands and forbidden paths in JSON; the script verifies each item and trips a circuit breaker after 3 consecutive failures.
+- **Mode Switch (`mode.mjs`)**: `node scripts/mode.mjs mode tweak` temporarily relaxes dangerous-command blocking (`.env` protection always stays on).
 - **Non-destructive Upgrades (`upgrade.mjs`)**: Version tracking mechanism (`.harness/version.json`) with `--dry-run` preview. Distinguishes custom user files from template defaults.
 
 ---
@@ -69,12 +71,13 @@ your-project/
 ├── .gitignore                  # Git ignore rules
 │
 ├── docs/                      # Documentation & Deliverables Center
-│   ├── handovers/             #   - HDD Engineering Handover (README.md index table)
-│   └── guides/                #   - Core Engineering Guides (Maturity Roadmap / Goals / Loops)
+│   └── handovers/             #   - HDD Engineering Handover (README.md index table)
 │
 ├── scripts/                   # Automated Tooling (Pure Node.js standard library)
 │   ├── check.mjs              # Environment & setup health check
 │   ├── gc-scan.mjs            # Static health scanner
+│   ├── verify-goal.mjs        # Goal verification gate
+│   ├── mode.mjs               # Mode / phase switch
 │   ├── init.mjs               # Project initializer
 │   └── upgrade.mjs            # Template upgrade engine
 │
@@ -90,8 +93,10 @@ your-project/
 │
 └── .claude/                   # Claude Code First-Class Adapter Layer
     ├── settings.json          # Hook routing registry
-    └── skills/                # Claude native Slash commands (harness-init / harness-mode, etc.)
+    └── skills/                # Claude native Slash commands (harness-init / tech-review)
 ```
+
+> Optional hooks (post-tool-check / pre-compact) are off by default. Register them in `.claude/settings.json` to enable; `gc-scan` prints a ready-to-paste JSON snippet as an info finding.
 
 ---
 

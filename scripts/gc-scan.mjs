@@ -5,15 +5,17 @@
  *
  * 用法: node scripts/gc-scan.mjs [--json] [--ci]
  *
- * 扫描维度（权威清单 — 与 AGENTS.md 保持同步）:
- *   1. 规则完整性 — AGENTS.md/CLAUDE.md 存在、必要章节、占位符
- *   2. Git 状态 — 未提交变更数、调试残留
+ * 扫描维度（每条 finding 的 detail 都写明「怎么修」）:
+ *   1. 根指令 — AGENTS.md/CLAUDE.md 存在、字节预算、占位符
+ *   2. Git 状态 — 未提交变更数、调试残留、依赖变更但 lock 文件未同步
  *   3. TODO/FIXME 密度 — 单文件超过 5 处时报告
  *   4. .gitignore 健康 — 关键目录是否被忽略
  *   5. Hook 注册状态 — 必要 Hook 文件存在且已注册
  *   6. Harness 状态 — state.json 有效
  *   7. TypeScript 类型检查 — tsc --noEmit（如存在 tsconfig.json）
  *   8. LSP 配置 — .lsp.json 存在且包含 TypeScript
+ *   9. 文档引用漂移 — Markdown 里引用的仓库路径必须真实存在
+ *  10. 交接索引 — docs/handovers/ 文档命名、登记到 README、含路由式摘要
  */
 
 import { readFileSync, existsSync, readdirSync, writeFileSync, mkdirSync } from "fs";
@@ -23,6 +25,50 @@ import { execSync } from "child_process";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const defaultProjectRoot = resolve(__dirname, "..");
+
+/** 根指令（AGENTS.md + CLAUDE.md）每次会话都进上下文，超过预算就告警 */
+export const ROOT_INSTRUCTION_BUDGET = 3072;
+
+const LOCKFILES = ["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"];
+const DEP_FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+const SKIP_DIRS = new Set(["node_modules", ".git", ".harness", "dist", "build", "coverage"]);
+
+/** 递归收集 Markdown 文件（跳过依赖与产物目录） */
+function collectMarkdown(dir, out = [], depth = 0) {
+  if (depth > 6 || !existsSync(dir)) return out;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP_DIRS.has(entry.name)) continue;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) collectMarkdown(full, out, depth + 1);
+    else if (entry.name.endsWith(".md")) out.push(full);
+  }
+  return out;
+}
+
+/**
+ * 从 Markdown 里提取「看起来是仓库路径」的引用：反引号里的路径 token + 相对链接。
+ * 只收含 `/` 的路径；跳过 URL、通配符、占位符、代码块。
+ *
+ * @param {string} content
+ * @returns {string[]}
+ */
+export function extractPathRefs(content) {
+  const refs = new Set();
+  const isPathLike = (t) =>
+    t.includes("/") && /^\.{0,2}\/?[\w.@-]+(\/[\w.@-]+)*\/?$/.test(t) && !/^[a-z]+:/i.test(t) && !t.startsWith("/");
+  const stripCode = content.replace(/```[\s\S]*?```/g, "");
+  for (const m of stripCode.matchAll(/`([^`\n]+)`/g)) {
+    for (const tok of m[1].split(/\s+/)) {
+      const t = tok.replace(/[,;:，。；：)）]+$/, "");
+      if (isPathLike(t)) refs.add(t);
+    }
+  }
+  for (const m of stripCode.matchAll(/\]\(([^)\s]+)\)/g)) {
+    const t = m[1].split("#")[0];
+    if (t && isPathLike(t)) refs.add(t);
+  }
+  return [...refs];
+}
 
 /**
  * 执行一次健康扫描，返回结构化结果。
@@ -77,10 +123,18 @@ export async function scan(projectRoot, options = {}) {
   } else {
     const content = readFileSync(activeRulePath, "utf-8");
     const lines = content.split("\n");
-    for (const s of ["行为准则", "消除信息差", "Simplicity First", "Surgical Changes", "Goal-Driven"]) {
-      if (!content.includes(s)) {
-        addFinding("missing_section", "warning", relative(root, activeRulePath), 0, "缺少章节: " + s, "未找到 " + s);
-      }
+    const rootBytes = [agentsPath, claudePath]
+      .filter((p) => existsSync(p))
+      .reduce((n, p) => n + Buffer.byteLength(readFileSync(p, "utf-8")), 0);
+    if (rootBytes > ROOT_INSTRUCTION_BUDGET) {
+      addFinding(
+        "root_over_budget",
+        "warning",
+        relative(root, activeRulePath),
+        0,
+        `根指令 ${rootBytes} 字节，超过预算 ${ROOT_INSTRUCTION_BUDGET}`,
+        "修复：复述代码的内容直接删；能机器检查的规则改写成 lint/test/hook 后再删；低频流程移进按需加载的 skill"
+      );
     }
     const todoLine = lines.findIndex((l) => l.includes("【待填写"));
     if (todoLine !== -1) {
@@ -97,12 +151,43 @@ export async function scan(projectRoot, options = {}) {
     if (uncommittedLines.length > 10) {
       addFinding("many_uncommitted", "info", ".", 0, "大量未提交变更 (" + uncommittedLines.length + " 个文件)", "建议及时提交");
     }
-    const diffContent = run("git diff --unified=0") + "\n" + run("git diff --cached --unified=0");
+    // 只看新增行：删除行里出现 console.log / debugger 不算残留
+    const diffContent = (run("git diff --unified=0") + "\n" + run("git diff --cached --unified=0"))
+      .split("\n")
+      .filter((l) => l.startsWith("+") && !l.startsWith("+++"))
+      .join("\n");
     if (/console\.\w+\s*\(/.test(diffContent)) {
       addFinding("debug_residue", "warning", "(diff)", 0, "调试残留: console.log", "变更中包含 console.log");
     }
     if (/\bdebugger\b/.test(diffContent)) {
       addFinding("debug_residue", "warning", "(diff)", 0, "调试残留: debugger", "变更中包含 debugger");
+    }
+
+    // 依赖变更必须同步 lock 文件
+    const pkgPath = join(root, "package.json");
+    const lockfile = LOCKFILES.find((f) => existsSync(join(root, f)));
+    const headPkgRaw = existsSync(pkgPath) && lockfile ? run("git show HEAD:package.json") : "";
+    if (headPkgRaw) {
+      try {
+        const headPkg = JSON.parse(headPkgRaw);
+        const curPkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
+        const depsChanged = DEP_FIELDS.some(
+          (k) => JSON.stringify(headPkg[k] || {}) !== JSON.stringify(curPkg[k] || {})
+        );
+        const lockChanged = uncommittedLines.some((l) => LOCKFILES.some((f) => l.trim().endsWith(f)));
+        if (depsChanged && !lockChanged) {
+          addFinding(
+            "lockfile_out_of_sync",
+            "warning",
+            "package.json",
+            0,
+            `依赖已变更但 ${lockfile} 未同步`,
+            "修复：运行对应的包管理器安装命令（npm install / pnpm install / yarn），把 lock 文件和 package.json 一起提交"
+          );
+        }
+      } catch {
+        /* package.json 解析失败交给其他工具报告 */
+      }
     }
   }
 
@@ -165,20 +250,36 @@ export async function scan(projectRoot, options = {}) {
 
     const settingsPath = join(root, ".claude/settings.json");
     if (existsSync(settingsPath)) {
-      const sc = readFileSync(settingsPath, "utf-8");
+      let settings = null;
+      try {
+        settings = JSON.parse(readFileSync(settingsPath, "utf-8"));
+      } catch {
+        addFinding("settings_invalid", "critical", ".claude/settings.json", 0, "settings.json 不是合法 JSON", "修复：删掉注释和尾逗号（Claude Code 只接受严格 JSON，解析失败时所有 hook 都不会生效）");
+      }
       const map = {
         "pre-tool-check.mjs": "PreToolUse",
         "post-tool-check.mjs": "PostToolUse",
         "session-context.mjs": "SessionStart",
         "pre-compact.mjs": "PreCompact",
       };
-      for (const h of hooksFiles) {
+      const optional = new Set(["post-tool-check.mjs", "pre-compact.mjs"]);
+      // 标准结构 { matcher?, hooks: [{ command }] }；兼容旧的扁平结构 [{ command }]
+      const commandsOf = (ev) =>
+        ((settings && settings.hooks && settings.hooks[ev]) || []).flatMap((g) =>
+          Array.isArray(g.hooks) ? g.hooks.map((h) => h.command || "") : [g.command || ""]
+        );
+      for (const h of settings ? hooksFiles : []) {
         const ev = map[h];
         if (!ev) continue;
-        const isRegistered = sc.includes(ev) && sc.includes(h);
-        const isCommented = sc.includes("// " + ev) || sc.includes("// \"" + ev + "\"");
-        if (!isRegistered) {
-          addFinding("hook_not_registered", "warning", ".claude/settings.json", 0, "Hook 未注册: " + h + (isCommented ? " (被注释)" : ""), "可在 settings.json 中注册");
+        if (!commandsOf(ev).some((c) => c.includes(h))) {
+          addFinding(
+            "hook_not_registered",
+            optional.has(h) ? "info" : "warning",
+            ".claude/settings.json",
+            0,
+            (optional.has(h) ? "可选 Hook 未启用: " : "Hook 未注册: ") + h,
+            `修复：在 hooks.${ev} 中加入 { "hooks": [{ "type": "command", "command": "node .agents/hooks/${h}" }] }`
+          );
         }
       }
     }
@@ -228,6 +329,54 @@ export async function scan(projectRoot, options = {}) {
     }
   } else {
     addFinding("missing_file", "warning", ".lsp.json", 0, ".lsp.json 缺失", "LSP 不可用");
+  }
+
+  // ── 9. 文档引用漂移 ───────────────────────
+  // 顶层目录存在但完整路径不存在 → 视为漂移；顶层目录都不存在 → 视为示例路径，跳过。
+  // 已归档的交接文档描述的是当时的状态，引用已删除的路径是正常的，只检查索引 README。
+  const archivedHandover = (p) =>
+    relative(root, p).replace(/\\/g, "/").startsWith("docs/handovers/") && !p.endsWith("README.md");
+
+  for (const mdPath of collectMarkdown(root).filter((p) => !archivedHandover(p))) {
+    const mdDir = dirname(mdPath);
+    for (const ref of extractPathRefs(readFileSync(mdPath, "utf-8"))) {
+      const clean = ref.replace(/^\.\//, "");
+      const explicitRelative = /^\.\.?\//.test(ref);
+      const bases = explicitRelative ? [mdDir] : [mdDir, root];
+      if (bases.some((b) => existsSync(join(b, clean)))) continue;
+      // 显式相对路径（./ ../）一定是真实引用；其余路径只有顶层目录存在时才算漂移
+      const top = clean.split("/")[0];
+      if (!explicitRelative && !bases.some((b) => existsSync(join(b, top)))) continue;
+      addFinding(
+        "doc_ref_broken",
+        "warning",
+        relative(root, mdPath),
+        0,
+        "文档引用了不存在的路径: " + ref,
+        "修复：更新为真实路径；若对应功能已删除，连同这段描述一起删掉"
+      );
+    }
+  }
+
+  // ── 10. 交接索引一致性 ─────────────────────
+
+  const handoversDir = join(root, "docs", "handovers");
+  const handoversReadme = join(handoversDir, "README.md");
+  if (existsSync(handoversReadme)) {
+    const index = readFileSync(handoversReadme, "utf-8");
+    const docs = readdirSync(handoversDir).filter((f) => f.endsWith(".md") && f !== "README.md");
+    for (const name of docs) {
+      const rel = "docs/handovers/" + name;
+      if (!/^\d{4}-\d{2}-\d{2}_[\w-]+\.md$/.test(name)) {
+        addFinding("handover_bad_name", "warning", rel, 0, "交接文档命名不规范", "修复：重命名为 YYYY-MM-DD_<topic_slug>.md");
+      }
+      if (!index.includes("(./" + name + ")")) {
+        addFinding("handover_not_indexed", "warning", rel, 0, "交接文档未登记到索引", `修复：在 docs/handovers/README.md 归档表顶部插入一行，链接写成 (./${name})`);
+      }
+      if (!readFileSync(join(handoversDir, name), "utf-8").includes("路由式摘要")) {
+        addFinding("handover_no_route_map", "warning", rel, 0, "交接文档缺少「路由式摘要」章节", "修复：加上 `## 🗺️ 路由式摘要` 章节（SessionStart hook 靠它注入断点）");
+      }
+    }
   }
 
   // ── 汇总 ──────────────────────────────────

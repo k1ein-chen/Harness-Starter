@@ -58,7 +58,22 @@ describe("gc-scan: Dimension 1 — 规则文件完整性", () => {
     cleanup();
   });
 
-  it("检测缺少必要章节 → warning", async () => {
+  it("根指令超过字节预算 → warning（附修复指南）", async () => {
+    const { projectRoot, cleanup } = createVirtualProject({
+      "AGENTS.md": "# rules\n" + "- 不要做 X\n".repeat(400),
+      ".claude/settings.json": Fixtures.minimalSettingsJson,
+      ".agents/hooks/pre-tool-check.mjs": "// stub",
+    });
+    setMockGit();
+    const result = await scan(projectRoot);
+    const f = result.findings.find((f) => f.type === "root_over_budget");
+    expect(f).toBeDefined();
+    expect(f.severity).toBe("warning");
+    expect(f.detail).toContain("修复");
+    cleanup();
+  });
+
+  it("短小的 AGENTS.md → 不再要求固定章节", async () => {
     const { projectRoot, cleanup } = createVirtualProject({
       "AGENTS.md": "# Just a title\nNo rules here.",
       ".claude/settings.json": Fixtures.minimalSettingsJson,
@@ -66,9 +81,7 @@ describe("gc-scan: Dimension 1 — 规则文件完整性", () => {
     });
     setMockGit();
     const result = await scan(projectRoot);
-    const missingSections = result.findings.filter((f) => f.type === "missing_section");
-    expect(missingSections.length).toBeGreaterThan(0);
-    expect(missingSections[0].severity).toBe("warning");
+    expect(result.findings.filter((f) => f.file === "AGENTS.md")).toHaveLength(0);
     cleanup();
   });
 
@@ -117,9 +130,45 @@ describe("gc-scan: Dimension 2 — Git 状态", () => {
     expect(f.severity).toBe("warning");
     cleanup();
   });
-});
 
-// ── Dimension 3: TODO/FIXME 密度 ──
+  it("删除行里的 console.log / debugger 不算残留", async () => {
+    const { projectRoot, cleanup } = createVirtualProject({ "AGENTS.md": Fixtures.completeAgentsMd });
+    setMockGit({ diff: "-  console.log('old');\n-  debugger;" });
+    const result = await scan(projectRoot);
+    expect(result.findings.find((f) => f.type === "debug_residue")).toBeUndefined();
+    cleanup();
+  });
+
+  it("依赖变更但 lock 文件未变 → warning", async () => {
+    const { projectRoot, cleanup } = createVirtualProject({
+      "AGENTS.md": Fixtures.completeAgentsMd,
+      "package.json": '{"dependencies":{"left-pad":"^1.0.0"}}',
+      "package-lock.json": "{}",
+    });
+    setMockGit({ status: " M package.json", "show HEAD:package.json": '{"dependencies":{}}' });
+    const result = await scan(projectRoot);
+    const f = result.findings.find((f) => f.type === "lockfile_out_of_sync");
+    expect(f).toBeDefined();
+    expect(f.detail).toContain("npm install");
+    cleanup();
+  });
+
+  it("依赖与 lock 文件一起变更 / 只改 scripts → 不告警", async () => {
+    const { projectRoot, cleanup } = createVirtualProject({
+      "AGENTS.md": Fixtures.completeAgentsMd,
+      "package.json": '{"scripts":{"x":"y"},"dependencies":{"left-pad":"^1.0.0"}}',
+      "package-lock.json": "{}",
+    });
+    setMockGit({ status: " M package.json\n M package-lock.json", "show HEAD:package.json": '{"dependencies":{}}' });
+    let result = await scan(projectRoot);
+    expect(result.findings.find((f) => f.type === "lockfile_out_of_sync")).toBeUndefined();
+
+    setMockGit({ status: " M package.json", "show HEAD:package.json": '{"dependencies":{"left-pad":"^1.0.0"}}' });
+    result = await scan(projectRoot);
+    expect(result.findings.find((f) => f.type === "lockfile_out_of_sync")).toBeUndefined();
+    cleanup();
+  });
+});
 
 describe("gc-scan: Dimension 3 — TODO/FIXME 密度", () => {
   it("单文件 >5 个 TODO → info", async () => {
@@ -170,6 +219,106 @@ describe("gc-scan: Dimension 5 — Hook 注册状态", () => {
     const result = await scan(projectRoot);
     const criticalHooks = result.findings.filter((f) => f.severity === "critical" && f.type === "missing_hook");
     expect(criticalHooks.length).toBeGreaterThan(0);
+    cleanup();
+  });
+
+  it("settings.json 含注释（非严格 JSON）→ critical", async () => {
+    const { projectRoot, cleanup } = createVirtualProject({
+      "AGENTS.md": Fixtures.completeAgentsMd,
+      ".claude/settings.json": '{\n  // comment\n  "hooks": {}\n}',
+      ".agents/hooks/pre-tool-check.mjs": "// stub",
+      ".agents/hooks/session-context.mjs": "// stub",
+    });
+    setMockGit();
+    const result = await scan(projectRoot);
+    const f = result.findings.find((f) => f.type === "settings_invalid");
+    expect(f).toBeDefined();
+    expect(f.severity).toBe("critical");
+    cleanup();
+  });
+
+  it("必备 hook 未注册 → warning；可选 hook 未启用 → info", async () => {
+    const { projectRoot, cleanup } = createVirtualProject({
+      "AGENTS.md": Fixtures.completeAgentsMd,
+      ".claude/settings.json": '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"node .agents/hooks/session-context.mjs"}]}]}}',
+      ".agents/hooks/pre-tool-check.mjs": "// stub",
+      ".agents/hooks/session-context.mjs": "// stub",
+      ".agents/hooks/pre-compact.mjs": "// stub",
+    });
+    setMockGit();
+    const result = await scan(projectRoot);
+    const reg = result.findings.filter((f) => f.type === "hook_not_registered");
+    expect(reg.find((f) => f.message.includes("pre-tool-check")).severity).toBe("warning");
+    expect(reg.find((f) => f.message.includes("pre-compact")).severity).toBe("info");
+    expect(reg.find((f) => f.message.includes("session-context"))).toBeUndefined();
+    cleanup();
+  });
+});
+
+// ── Dimension 9: 文档引用漂移 ──
+
+describe("gc-scan: Dimension 9 — 文档引用漂移", () => {
+  it("引用已删除的脚本 / 相对链接 → warning；示例路径、URL、斜杠命令不报", async () => {
+    const { projectRoot, cleanup } = createVirtualProject({
+      "AGENTS.md": [
+        "运行 `node scripts/gone.mjs`，参考 `scripts/real.mjs`。",
+        "示例：`src/components/Button.tsx`，命令 `/loop 24h`，链接 [x](https://a.b/c)。",
+        "见 [指南](./docs/missing.md)。",
+        "```\n`scripts/in-code-block.mjs`\n```",
+      ].join("\n"),
+      "scripts/real.mjs": "",
+      "docs/.keep": "",
+    });
+    setMockGit();
+    const result = await scan(projectRoot);
+    const broken = result.findings.filter((f) => f.type === "doc_ref_broken").map((f) => f.message);
+    expect(broken).toHaveLength(2);
+    expect(broken.join()).toContain("scripts/gone.mjs");
+    expect(broken.join()).toContain("./docs/missing.md");
+    cleanup();
+  });
+
+  it("已归档的交接文档引用旧路径不报；交接索引 README 的失效链接照报", async () => {
+    const { projectRoot, cleanup } = createVirtualProject({
+      "AGENTS.md": "# ok",
+      "docs/handovers/README.md": "| a | [x](./2026-01-01_gone.md) | s | t |",
+      "docs/handovers/2026-01-02_old.md": "## 路由式摘要\n删除了 `docs/guides/old.md`",
+    });
+    setMockGit();
+    const result = await scan(projectRoot);
+    const broken = result.findings.filter((f) => f.type === "doc_ref_broken");
+    expect(broken.map((f) => f.file.replace(/\\/g, "/"))).toEqual(["docs/handovers/README.md"]);
+    cleanup();
+  });
+
+  it("skill 内相对自身目录的引用可以解析", async () => {
+    const { projectRoot, cleanup } = createVirtualProject({
+      "AGENTS.md": "# ok",
+      ".agents/skills/x/SKILL.md": "查阅 `references/t.md`",
+      ".agents/skills/x/references/t.md": "",
+    });
+    setMockGit();
+    const result = await scan(projectRoot);
+    expect(result.findings.filter((f) => f.type === "doc_ref_broken")).toHaveLength(0);
+    cleanup();
+  });
+});
+
+// ── Dimension 10: 交接索引 ──
+
+describe("gc-scan: Dimension 10 — 交接索引一致性", () => {
+  it("未登记 / 命名不规范 / 缺路由式摘要 → 各自 warning", async () => {
+    const { projectRoot, cleanup } = createVirtualProject({
+      "AGENTS.md": "# ok",
+      "docs/handovers/README.md": "| a | [ok](./2026-01-01_ok.md) | s | t |\n",
+      "docs/handovers/2026-01-01_ok.md": "## 🗺️ 路由式摘要\n- x",
+      "docs/handovers/notes.md": "no summary",
+    });
+    setMockGit();
+    const result = await scan(projectRoot);
+    const types = result.findings.filter((f) => f.file === "docs/handovers/notes.md").map((f) => f.type).sort();
+    expect(types).toEqual(["handover_bad_name", "handover_no_route_map", "handover_not_indexed"]);
+    expect(result.findings.filter((f) => f.file === "docs/handovers/2026-01-01_ok.md")).toHaveLength(0);
     cleanup();
   });
 });

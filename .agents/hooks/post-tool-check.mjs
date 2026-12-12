@@ -51,8 +51,9 @@ try {
   process.exit(0);
 }
 
-const tool = call.tool || "";
-const args = call.input || {};
+// Claude Code 协议：{ tool_name, tool_input }；兼容旧格式 { tool, input }
+const tool = call.tool_name || call.tool || "";
+const args = call.tool_input || call.input || {};
 const filePath = args.file_path || args.path || "";
 
 // 只对 Write/Edit 操作执行格式化
