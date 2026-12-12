@@ -39,9 +39,12 @@ describe("init.mjs: 基础安装", () => {
       expect(existsSync(join(target, "AGENTS.md"))).toBe(true);
       expect(existsSync(join(target, "CLAUDE.md"))).toBe(true);
       expect(existsSync(join(target, ".agents", "hooks", "pre-tool-check.mjs"))).toBe(true);
-      expect(existsSync(join(target, ".agents", "skills", "handover", "SKILL.md"))).toBe(true);
+      expect(existsSync(join(target, ".agents", "hooks", "session-context.mjs"))).toBe(true);
       expect(existsSync(join(target, "docs", "handovers", "README.md"))).toBe(true);
       expect(existsSync(join(target, ".claude", "settings.json"))).toBe(true);
+      expect(existsSync(join(target, "scripts", "gc-scan.mjs"))).toBe(true);
+      expect(existsSync(join(target, "scripts", "upgrade.mjs"))).toBe(true);
+      expect(existsSync(join(target, ".github", "workflows", "harness-gc.yml"))).toBe(true);
     } finally {
       cleanup(target);
     }

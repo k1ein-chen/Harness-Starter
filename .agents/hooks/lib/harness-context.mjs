@@ -1,15 +1,12 @@
 /**
- * harness-context.mjs — 共享钩子与环境上下文工具库
+ * harness-context.mjs — 钩子共享的上下文读取工具
  *
- * 为 SessionStart 与各生命周期工具提供结构化数据读取层。
- * 遵循 Node.js 原生跨平台实现，所有函数文件缺失时返回 null/空值，不抛出未捕获异常。
+ * 纯 Node.js 标准库实现；所有函数在文件或 git 缺失时返回 null，不抛出未捕获异常。
  */
 
 import { execSync } from "child_process";
-import { existsSync, readFileSync, readdirSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { join } from "path";
-
-// ── 内部工具 ──
 
 const run = (cmd, projectRoot, timeout = 3000) => {
   try {
@@ -24,34 +21,17 @@ const run = (cmd, projectRoot, timeout = 3000) => {
   }
 };
 
-// ── 公开 API ──
-
-/**
- * 获取统一路径解析与向后兼容映射
- */
+/** 获取 Harness 相关标准路径 */
 export function getHarnessPaths(projectRoot) {
   const harnessDir = join(projectRoot, ".harness");
-  const claudeDir = join(projectRoot, ".claude");
-  const agentsDir = join(projectRoot, ".agents");
-  const isModernHarness = existsSync(harnessDir);
-
   return {
     root: projectRoot,
-    stateFile: isModernHarness
-      ? join(harnessDir, "state.json")
-      : existsSync(join(claudeDir, ".harness-state"))
-      ? join(claudeDir, ".harness-state")
-      : join(harnessDir, "state.json"),
-    versionFile: isModernHarness
-      ? join(harnessDir, "version.json")
-      : existsSync(join(claudeDir, ".harness-version"))
-      ? join(claudeDir, ".harness-version")
-      : join(harnessDir, "version.json"),
+    harnessDir,
+    versionFile: join(harnessDir, "version.json"),
     handoversDir: join(projectRoot, "docs", "handovers"),
     handoversReadme: join(projectRoot, "docs", "handovers", "README.md"),
-    claudeDir,
-    agentsDir,
-    harnessDir,
+    agentsDir: join(projectRoot, ".agents"),
+    claudeDir: join(projectRoot, ".claude"),
   };
 }
 
@@ -60,8 +40,7 @@ export function getHarnessPaths(projectRoot) {
  * @returns {{ branch: string, status: string, changedFiles: string[], lastCommit: string } | null}
  */
 export function getGitContext(projectRoot) {
-  const gitRoot = run("git rev-parse --show-toplevel", projectRoot);
-  if (!gitRoot) return null;
+  if (!run("git rev-parse --show-toplevel", projectRoot)) return null;
 
   const branch = run("git rev-parse --abbrev-ref HEAD", projectRoot) || "unknown";
   const status = run("git status --short", projectRoot);
@@ -72,30 +51,7 @@ export function getGitContext(projectRoot) {
 }
 
 /**
- * 获取 Harness 运行状态
- * @returns {{ phase: string, mode: string, since: string } | null}
- */
-export function getHarnessState(projectRoot) {
-  const paths = getHarnessPaths(projectRoot);
-  if (!existsSync(paths.stateFile)) return null;
-
-  try {
-    const state = JSON.parse(readFileSync(paths.stateFile, "utf-8"));
-    return {
-      phase: state.phase || "build",
-      mode: state.mode || "full",
-      since: state.since || "",
-    };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * 获取最新 HDD 任务交接卡摘要 (Handoff Summary)
- * 用于 SessionStart 极轻冷启动，空仓或无记录时返回 null。
- *
- * @param {string} projectRoot
+ * 读取最新交接卡摘要（空仓或无记录时返回 null）
  * @returns {{ date: string, title: string, summary: string, routeMap: string[] } | null}
  */
 export function getLatestHandoverSummary(projectRoot) {
@@ -103,32 +59,20 @@ export function getLatestHandoverSummary(projectRoot) {
   if (!existsSync(paths.handoversReadme)) return null;
 
   try {
-    const readmeContent = readFileSync(paths.handoversReadme, "utf-8");
-    const lines = readmeContent.split("\n");
-    const tableHeaderIndex = lines.findIndex((l) => l.includes("| :---") || l.includes("|:---"));
-    if (tableHeaderIndex === -1) return null;
+    const lines = readFileSync(paths.handoversReadme, "utf-8").split("\n");
+    const headerIdx = lines.findIndex((l) => l.includes("| :---") || l.includes("|:---"));
+    if (headerIdx === -1) return null;
 
-    // 查找表头下方的第一条真实记录
     const rows = lines
-      .slice(tableHeaderIndex + 1)
+      .slice(headerIdx + 1)
       .map((l) => l.trim())
       .filter((l) => l.startsWith("|") && !l.includes("文档索引"));
-
     if (rows.length === 0) return null;
 
-    const topRow = rows[0];
-    const cols = topRow
-      .split("|")
-      .map((c) => c.trim())
-      .filter(Boolean);
-
+    const cols = rows[0].split("|").map((c) => c.trim()).filter(Boolean);
     if (cols.length < 3) return null;
 
-    const date = cols[0];
-    const titleCol = cols[1];
-    const summary = cols[2];
-
-    // 尝试提取链接中的具体文档名
+    const [date, titleCol, summary] = cols;
     const matchLink = titleCol.match(/\[(.*?)\]\(\.\/(.*?)\)/);
     const title = matchLink ? matchLink[1] : titleCol;
     const docRelPath = matchLink ? matchLink[2] : null;
@@ -144,18 +88,13 @@ export function getLatestHandoverSummary(projectRoot) {
           const points = sectionContent
             .split("\n")
             .map((l) => l.trim())
-            .filter((l) => l.startsWith("- **") || l.startsWith("- "));
+            .filter((l) => l.startsWith("- "));
           routeMap.push(...points.slice(0, 5));
         }
       }
     }
 
-    return {
-      date,
-      title,
-      summary,
-      routeMap,
-    };
+    return { date, title, summary, routeMap };
   } catch {
     return null;
   }
@@ -166,7 +105,6 @@ export function getLatestHandoverSummary(projectRoot) {
  * @returns {{ exists: boolean, hasPlaceholders: boolean, file: string }}
  */
 export function getClaudeMdStatus(projectRoot) {
-  // CLAUDE.md 通常只是 @AGENTS.md 的门面，两个文件都要查占位符
   const existing = ["CLAUDE.md", "AGENTS.md"].filter((f) => existsSync(join(projectRoot, f)));
   if (existing.length === 0) return { exists: false, hasPlaceholders: false, file: "" };
 

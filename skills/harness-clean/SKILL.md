@@ -73,6 +73,6 @@ export default function (root) {
 
 ## 6. 报告
 
-按 `.agents/skills/handover/SKILL.md` 写一份交接文档，内容包括：清洗前后的字节数（always 和总量，数据来自 `--inventory`）、每条规则的去向表、新增检查清单及其生效证明、遗留待办。
+按 `handover` 技能（或在 `docs/handovers/` 下新建 `YYYY-MM-DD_<topic>.md` 写一份带「路由式摘要」的交接文档并登记到 `docs/handovers/README.md`）记录本次清洗：清洗前后的字节数（always 和总量，数据来自 `--inventory`）、每条规则的去向表、新增检查清单及其生效证明、遗留待办。
 
 最后告诉用户两件事：怎么回滚（删掉这个分支即可）；什么时候该再跑一次（gc-scan 报出 `root_over_budget` 或 `doc_ref_broken`，或者 Agent 反复犯同一个错时）。

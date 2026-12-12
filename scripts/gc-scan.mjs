@@ -1,27 +1,23 @@
 /**
- * gc-scan.mjs — Harness Starter GC 扫描器
+ * gc-scan.mjs — Harness Starter 唯一健康体检与门禁入口
  *
- * 确定性健康检查，不依赖 AI。外部验证门（Sniff 模式）。
+ * 确定性检查，零运行时依赖，每条 finding 都写明「怎么修」。
  *
- * 用法: node scripts/gc-scan.mjs [--json] [--ci]
+ * 用法:
+ *   node scripts/gc-scan.mjs [--json] [--ci]
+ *   node scripts/gc-scan.mjs --inventory [--json]
  *
- * 扫描维度（每条 finding 的 detail 都写明「怎么修」）:
- *   1. 根指令 — AGENTS.md/CLAUDE.md 存在、字节预算、占位符
- *   2. Git 状态 — 未提交变更数、调试残留、依赖变更但 lock 文件未同步
- *   3. TODO/FIXME 密度 — 单文件超过 5 处时报告
- *   4. .gitignore 健康 — 关键目录是否被忽略
- *   5. Hook 注册状态 — 必要 Hook 文件存在且已注册
- *   6. Harness 状态 — state.json 有效
- *   7. TypeScript 类型检查 — tsc --noEmit（如存在 tsconfig.json）
- *   8. LSP 配置 — .lsp.json 存在且包含 TypeScript
- *   9. 文档引用漂移 — Markdown 里引用的仓库路径必须真实存在
- *  10. 交接索引 — docs/handovers/ 文档命名、登记到 README、含路由式摘要
- *  11. 仓库专属检查 — 自动加载 scripts/checks/*.mjs（写法见 loadCustomChecks）
- *
- * 另：--inventory 列出所有写给 Agent 的文字及字节数（清洗时的盘点清单）。
+ * 扫描维度:
+ *   1. 根指令 — AGENTS.md / CLAUDE.md 存在、字节预算（≤ 3 KB）、无占位符
+ *   2. Git 状态 — 未提交变更数、业务代码调试残留、依赖变更但 lock 文件未同步
+ *   3. .gitignore 健康 — 存在且忽略关键目录
+ *   4. Hook 注册 — 核心 Hook 文件存在，settings.json 为严格 JSON 且已注册
+ *   5. 文档引用漂移 — Markdown 引用的仓库路径必须真实存在
+ *   6. 交接索引 — docs/handovers/ 文档命名、登记到 README、含「路由式摘要」
+ *   7. 仓库专属检查 — 自动加载 scripts/checks/*.mjs
  */
 
-import { readFileSync, existsSync, readdirSync, writeFileSync, mkdirSync } from "fs";
+import { readFileSync, existsSync, readdirSync } from "fs";
 import { join, dirname, resolve, relative, basename } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { execSync } from "child_process";
@@ -36,8 +32,9 @@ export const ROOT_INSTRUCTION_BUDGET = 3072;
 const LOCKFILES = ["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"];
 const DEP_FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 const SKIP_DIRS = new Set(["node_modules", ".git", ".harness", "dist", "build", "coverage"]);
+const ALWAYS_LOADED = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".windsurfrules", ".clinerules", ".github/copilot-instructions.md"];
+const HUMAN_DOCS = /^(README|CHANGELOG|LICENSE|CODE_OF_CONDUCT|SECURITY)(\.[\w-]+)?\.md$/i;
 
-/** 递归收集 Markdown 文件（跳过依赖与产物目录） */
 function collectMarkdown(dir, out = [], depth = 0) {
   if (depth > 6 || !existsSync(dir)) return out;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -50,11 +47,8 @@ function collectMarkdown(dir, out = [], depth = 0) {
 }
 
 /**
- * 从 Markdown 里提取「看起来是仓库路径」的引用：反引号里的路径 token + 相对链接。
- * 只收含 `/` 的路径；跳过 URL、通配符、占位符、代码块。
- *
- * @param {string} content
- * @returns {string[]}
+ * 从 Markdown 提取「看起来是仓库路径」的引用（反引号路径 token + 相对链接）。
+ * 只收含 `/` 的相对路径；跳过代码块、URL、斜杠命令、通配符、占位符。
  */
 export function extractPathRefs(content) {
   const refs = new Set();
@@ -74,15 +68,9 @@ export function extractPathRefs(content) {
   return [...refs];
 }
 
-const ALWAYS_LOADED = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".windsurfrules", ".clinerules", ".github/copilot-instructions.md"];
-const HUMAN_DOCS = /^(README|CHANGELOG|LICENSE|CODE_OF_CONDUCT|SECURITY)(\.[\w-]+)?\.md$/i;
-
 /**
  * 盘点仓库里所有写给 Agent 的文字。
- * category: always（每次会话都加载）/ scoped（子目录规则）/ rules（IDE 规则目录）/ on-demand（skill、命令、子 agent）/ docs（架构与规范文档）。
- *
- * @param {string} root
- * @returns {Array<{ path: string, bytes: number, category: string }>}
+ * category: always / scoped / rules / on-demand / docs
  */
 export function inventoryAgentText(root) {
   const items = [];
@@ -103,7 +91,7 @@ export function inventoryAgentText(root) {
       else if (["AGENTS.md", "CLAUDE.md", "GEMINI.md"].includes(name)) category = "scoped";
       else if (/^(\.cursor\/rules|\.windsurf\/rules|\.clinerules)\//.test(rel) || name.endsWith(".mdc")) category = "rules";
       else if (/(^|\/)(skills|commands|agents)\//.test(rel) && name.endsWith(".md")) category = "on-demand";
-      else if (rel.startsWith("docs/handovers/")) category = null; // 归档记录，不是指令
+      else if (rel.startsWith("docs/handovers/")) category = null;
       else if (name.endsWith(".md") && !HUMAN_DOCS.test(name)) category = "docs";
       if (category) items.push({ path: rel, bytes: Buffer.byteLength(readFileSync(full)), category });
     }
@@ -114,9 +102,8 @@ export function inventoryAgentText(root) {
 }
 
 /**
- * 加载仓库专属检查 scripts/checks/*.mjs。每个文件：
- *   export default function (root) { return [{ message, fix, file?, severity? }] }   // 可以是 async
- * 返回空数组 = 通过；severity 默认 warning，要让 CI 失败就用 critical。
+ * 加载仓库专属检查 scripts/checks/*.mjs。
+ * 每个文件 export default (root) => [{ message, fix, file?, line?, severity? }]（支持 async）。
  */
 async function loadCustomChecks(root, addFinding) {
   const dir = join(root, "scripts", "checks");
@@ -136,39 +123,16 @@ async function loadCustomChecks(root, addFinding) {
 }
 
 /**
- * 执行一次健康扫描，返回结构化结果。
- *
- * @param {string} [projectRoot] — 项目根目录，默认从脚本位置推导
- * @param {{ json?: boolean, ci?: boolean }} [options] — 输出选项（CLI 用）
- * @returns {{ scanId: string, timestamp: string, summary: { total: number, critical: number, warning: number, info: number }, context: { branch: string, lastCommit: string }, findings: Array }}
+ * 执行健康扫描，返回结构化结果。
  */
-export async function scan(projectRoot, options = {}) {
+export async function scan(projectRoot) {
   const root = projectRoot || defaultProjectRoot;
 
-  const run = (cmd, opts = {}) => {
+  const run = (cmd) => {
     try {
-      return execSync(cmd, {
-        cwd: root,
-        encoding: "utf-8",
-        timeout: 5000,
-        stdio: ["pipe", "pipe", "ignore"],
-        ...opts,
-      }).trim();
+      return execSync(cmd, { cwd: root, encoding: "utf-8", timeout: 5000, stdio: ["pipe", "pipe", "ignore"] }).trim();
     } catch {
       return "";
-    }
-  };
-
-  const runAllowFail = (cmd) => {
-    try {
-      return execSync(cmd, {
-        cwd: root,
-        encoding: "utf-8",
-        timeout: 30000,
-        stdio: ["pipe", "pipe", "pipe"],
-      }).trim();
-    } catch (e) {
-      return [e.stdout, e.stderr].filter(Boolean).join("\n").trim();
     }
   };
 
@@ -177,20 +141,17 @@ export async function scan(projectRoot, options = {}) {
     findings.push({ type, severity, file, line, message, detail, ts: new Date().toISOString() });
   };
 
-  // ── 1. 规则文件完整性 ──────────────────────
+  // ── 1. 根指令 ──────────────────────────────
 
   const agentsPath = join(root, "AGENTS.md");
   const claudePath = join(root, "CLAUDE.md");
   const activeRulePath = existsSync(agentsPath) ? agentsPath : existsSync(claudePath) ? claudePath : null;
 
   if (!activeRulePath) {
-    addFinding("missing_file", "critical", "AGENTS.md", 0, "缺少规则文件 (AGENTS.md)", "项目根缺少 AGENTS.md 或 CLAUDE.md");
+    addFinding("missing_file", "critical", "AGENTS.md", 0, "缺少规则文件 (AGENTS.md)", "修复：在项目根目录创建 AGENTS.md，或运行 npx github:k1ein-chen/Harness-Starter");
   } else {
-    const content = readFileSync(activeRulePath, "utf-8");
-    const lines = content.split("\n");
-    const rootBytes = [agentsPath, claudePath]
-      .filter((p) => existsSync(p))
-      .reduce((n, p) => n + Buffer.byteLength(readFileSync(p, "utf-8")), 0);
+    const existingRoots = [agentsPath, claudePath].filter((p) => existsSync(p));
+    const rootBytes = existingRoots.reduce((n, p) => n + Buffer.byteLength(readFileSync(p, "utf-8")), 0);
     if (rootBytes > ROOT_INSTRUCTION_BUDGET) {
       addFinding(
         "root_over_budget",
@@ -201,9 +162,12 @@ export async function scan(projectRoot, options = {}) {
         "修复：复述代码的内容直接删；能机器检查的规则改写成 lint/test/hook 后再删；低频流程移进按需加载的 skill"
       );
     }
-    const todoLine = lines.findIndex((l) => l.includes("【待填写"));
-    if (todoLine !== -1) {
-      addFinding("placeholder", "warning", relative(root, activeRulePath), todoLine + 1, "存在未填写占位符", lines[todoLine].trim());
+    for (const p of existingRoots) {
+      const lines = readFileSync(p, "utf-8").split("\n");
+      const todoLine = lines.findIndex((l) => l.includes("【待填写"));
+      if (todoLine !== -1) {
+        addFinding("placeholder", "warning", relative(root, p), todoLine + 1, "存在未填写占位符", lines[todoLine].trim());
+      }
     }
   }
 
@@ -211,12 +175,12 @@ export async function scan(projectRoot, options = {}) {
 
   const gitRoot = run("git rev-parse --show-toplevel");
   if (gitRoot) {
-    const uncommitted = run("git status --short");
-    const uncommittedLines = uncommitted.split("\n").filter(Boolean);
+    const uncommittedLines = run("git status --short").split("\n").filter(Boolean);
     if (uncommittedLines.length > 10) {
-      addFinding("many_uncommitted", "info", ".", 0, "大量未提交变更 (" + uncommittedLines.length + " 个文件)", "建议及时提交");
+      addFinding("many_uncommitted", "info", ".", 0, `大量未提交变更 (${uncommittedLines.length} 个文件)`, "建议分批及时提交");
     }
-    // 只看新增行；跳过 Harness 内核文件和测试文件（CLI 输出、测试夹具里的 console.log 不是残留）
+
+    // 只看业务代码新增行（跳过内核脚本与测试文件）
     const kernelPaths = new Set(KERNEL_FILES.map((f) => f.dest));
     const isExempt = (p) => kernelPaths.has(p) || /(^|\/)(tests?|__tests__)\//.test(p) || /\.(test|spec)\.\w+$/.test(p);
     let currentFile = "";
@@ -230,11 +194,12 @@ export async function scan(projectRoot, options = {}) {
         return l.startsWith("+") && !isExempt(currentFile);
       })
       .join("\n");
+
     if (/console\.\w+\s*\(/.test(diffContent)) {
-      addFinding("debug_residue", "warning", "(diff)", 0, "调试残留: console.log", "变更中包含 console.log");
+      addFinding("debug_residue", "warning", "(diff)", 0, "调试残留: console.log", "修复：清理新增代码中的调试打印语句");
     }
     if (/\bdebugger\b/.test(diffContent)) {
-      addFinding("debug_residue", "warning", "(diff)", 0, "调试残留: debugger", "变更中包含 debugger");
+      addFinding("debug_residue", "warning", "(diff)", 0, "调试残留: debugger", "修复：移除新增代码中的 debugger 断点");
     }
 
     // 依赖变更必须同步 lock 文件
@@ -245,9 +210,7 @@ export async function scan(projectRoot, options = {}) {
       try {
         const headPkg = JSON.parse(headPkgRaw);
         const curPkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
-        const depsChanged = DEP_FIELDS.some(
-          (k) => JSON.stringify(headPkg[k] || {}) !== JSON.stringify(curPkg[k] || {})
-        );
+        const depsChanged = DEP_FIELDS.some((k) => JSON.stringify(headPkg[k] || {}) !== JSON.stringify(curPkg[k] || {}));
         const lockChanged = uncommittedLines.some((l) => LOCKFILES.some((f) => l.trim().endsWith(f)));
         if (depsChanged && !lockChanged) {
           addFinding(
@@ -265,64 +228,33 @@ export async function scan(projectRoot, options = {}) {
     }
   }
 
-  // ── 3. TODO/FIXME 密度 ────────────────────
-
-  const scanDir = (dir, depth = 0) => {
-    if (depth > 4 || !existsSync(dir)) return;
-    try {
-      const entries = readdirSync(dir, { withFileTypes: true });
-      for (const entry of entries) {
-        const fullPath = join(dir, entry.name);
-        if (entry.name.startsWith(".") || entry.name === "node_modules" || entry.name === ".git") continue;
-        if (entry.isDirectory()) {
-          scanDir(fullPath, depth + 1);
-          continue;
-        }
-        if (!/\.(mjs|js|ts|tsx|jsx|md|json|yaml|yml)$/i.test(entry.name)) continue;
-        if (fullPath.endsWith("gc-scan.mjs")) continue;
-        const content = readFileSync(fullPath, "utf-8");
-        const total = (content.match(/\bTODO\b/g) || []).length + (content.match(/\bFIXME\b/g) || []).length;
-        if (total > 5) {
-          addFinding("todo_cluster", "info", relative(root, fullPath), 0, "TODO/FIXME 集中 (" + total + " 处)", total + " 处");
-        }
-      }
-    } catch {
-      /* skip */
-    }
-  };
-  scanDir(root);
-
-  // ── 4. .gitignore 健康 ─────────────────────
+  // ── 3. .gitignore 健康 ─────────────────────
 
   const gitignorePath = join(root, ".gitignore");
   if (existsSync(gitignorePath)) {
     const giContent = readFileSync(gitignorePath, "utf-8");
-    for (const entry of ["node_modules/", ".claude/reviews/", ".harness/"]) {
+    for (const entry of ["node_modules/", ".harness/"]) {
       if (!giContent.includes(entry) && existsSync(join(root, entry.replace(/\/$/, "")))) {
         addFinding("gitignore_missing", "info", ".gitignore", 0, ".gitignore 建议添加: " + entry, entry + " 存在但未被忽略");
       }
     }
   } else {
-    addFinding("missing_file", "warning", ".gitignore", 0, ".gitignore 缺失", "建议创建");
+    addFinding("missing_file", "warning", ".gitignore", 0, ".gitignore 缺失", "修复：创建 .gitignore 忽略依赖与临时目录");
   }
 
-  // ── 5. Hook 注册状态 ──────────────────────
+  // ── 4. Hook 注册状态 ──────────────────────
 
-  const hooksDir = existsSync(join(root, ".agents/hooks"))
-    ? join(root, ".agents/hooks")
-    : existsSync(join(root, ".claude/hooks"))
-    ? join(root, ".claude/hooks")
-    : null;
-
-  if (hooksDir) {
+  const hooksDir = join(root, ".agents", "hooks");
+  if (existsSync(hooksDir)) {
     const hooksFiles = readdirSync(hooksDir).filter((f) => f.endsWith(".mjs"));
-    for (const h of ["pre-tool-check.mjs", "session-context.mjs"]) {
+    const required = { "pre-tool-check.mjs": "PreToolUse", "session-context.mjs": "SessionStart" };
+    for (const h of Object.keys(required)) {
       if (!hooksFiles.includes(h)) {
-        addFinding("missing_hook", "critical", relative(root, hooksDir), 0, "缺失 Hook: " + h, "必备安全/上下文 Hook");
+        addFinding("missing_hook", "critical", ".agents/hooks", 0, "缺失 Hook: " + h, "修复：运行 node scripts/upgrade.mjs 补回核心 Hook");
       }
     }
 
-    const settingsPath = join(root, ".claude/settings.json");
+    const settingsPath = join(root, ".claude", "settings.json");
     if (existsSync(settingsPath)) {
       let settings = null;
       try {
@@ -330,84 +262,27 @@ export async function scan(projectRoot, options = {}) {
       } catch {
         addFinding("settings_invalid", "critical", ".claude/settings.json", 0, "settings.json 不是合法 JSON", "修复：删掉注释和尾逗号（Claude Code 只接受严格 JSON，解析失败时所有 hook 都不会生效）");
       }
-      const map = {
-        "pre-tool-check.mjs": "PreToolUse",
-        "post-tool-check.mjs": "PostToolUse",
-        "session-context.mjs": "SessionStart",
-        "pre-compact.mjs": "PreCompact",
-      };
-      const optional = new Set(["post-tool-check.mjs", "pre-compact.mjs"]);
-      // 标准结构 { matcher?, hooks: [{ command }] }；兼容旧的扁平结构 [{ command }]
       const commandsOf = (ev) =>
         ((settings && settings.hooks && settings.hooks[ev]) || []).flatMap((g) =>
           Array.isArray(g.hooks) ? g.hooks.map((h) => h.command || "") : [g.command || ""]
         );
-      for (const h of settings ? hooksFiles : []) {
-        const ev = map[h];
-        if (!ev) continue;
+      for (const [h, ev] of settings ? Object.entries(required) : []) {
         if (!commandsOf(ev).some((c) => c.includes(h))) {
           addFinding(
             "hook_not_registered",
-            optional.has(h) ? "info" : "warning",
+            "warning",
             ".claude/settings.json",
             0,
-            (optional.has(h) ? "可选 Hook 未启用: " : "Hook 未注册: ") + h,
+            "Hook 未注册: " + h,
             `修复：在 hooks.${ev} 中加入 { "hooks": [{ "type": "command", "command": "node .agents/hooks/${h}" }] }`
           );
         }
       }
     }
-  } else {
-    addFinding("missing_dir", "info", ".agents/hooks/", 0, "未检测到本地 Hook 目录（底座模式运行）");
   }
 
-  // ── 6. Harness 状态 ────────────────────────
+  // ── 5. 文档引用漂移 ───────────────────────
 
-  const statePath = existsSync(join(root, ".harness/state.json"))
-    ? join(root, ".harness/state.json")
-    : existsSync(join(root, ".claude/.harness-state"))
-    ? join(root, ".claude/.harness-state")
-    : null;
-
-  if (statePath) {
-    try {
-      const state = JSON.parse(readFileSync(statePath, "utf-8"));
-      if (!state.phase || !state.mode) {
-        addFinding("harness_state_invalid", "warning", relative(root, statePath), 0, "state 缺少必要字段", "需要 phase 和 mode");
-      }
-    } catch {
-      addFinding("harness_state_invalid", "warning", relative(root, statePath), 0, "state JSON 解析失败", "文件可能已损坏");
-    }
-  } else {
-    addFinding("missing_file", "info", ".harness/state.json", 0, "Harness 状态文件未初始化", "运行中自动创建");
-  }
-
-  // ── 7. TypeScript 类型检查 ────────────────
-
-  if (existsSync(join(root, "tsconfig.json"))) {
-    const tscResult = runAllowFail("npx tsc --noEmit");
-    const errors = (tscResult.match(/error TS\d+/g) || []).length;
-    if (errors > 0) {
-      addFinding("tsc_errors", "warning", "(tsc --noEmit)", 0, "类型错误: " + errors + " 个", tscResult.split("\n").slice(0, 5).join("\n"));
-    } else if (tscResult && !tscResult.includes("error TS")) {
-      addFinding("tsc_pass", "info", "(tsc --noEmit)", 0, "TypeScript 类型检查通过", "无类型错误");
-    }
-  }
-
-  // ── 8. LSP 配置 ────────────────────────────
-
-  const lspPath = join(root, ".lsp.json");
-  if (existsSync(lspPath)) {
-    if (!readFileSync(lspPath, "utf-8").includes("typescript-language-server")) {
-      addFinding("lsp_config", "info", ".lsp.json", 0, "LSP 未配置 TypeScript", "其他语言服务");
-    }
-  } else {
-    addFinding("missing_file", "warning", ".lsp.json", 0, ".lsp.json 缺失", "LSP 不可用");
-  }
-
-  // ── 9. 文档引用漂移 ───────────────────────
-  // 顶层目录存在但完整路径不存在 → 视为漂移；顶层目录都不存在 → 视为示例路径，跳过。
-  // 已归档的交接文档描述的是当时的状态，引用已删除的路径是正常的，只检查索引 README。
   const archivedHandover = (p) =>
     relative(root, p).replace(/\\/g, "/").startsWith("docs/handovers/") && !p.endsWith("README.md");
 
@@ -418,7 +293,6 @@ export async function scan(projectRoot, options = {}) {
       const explicitRelative = /^\.\.?\//.test(ref);
       const bases = explicitRelative ? [mdDir] : [mdDir, root];
       if (bases.some((b) => existsSync(join(b, clean)))) continue;
-      // 显式相对路径（./ ../）一定是真实引用；其余路径只有顶层目录存在时才算漂移
       const top = clean.split("/")[0];
       if (!explicitRelative && !bases.some((b) => existsSync(join(b, top)))) continue;
       addFinding(
@@ -432,7 +306,7 @@ export async function scan(projectRoot, options = {}) {
     }
   }
 
-  // ── 10. 交接索引一致性 ─────────────────────
+  // ── 6. 交接索引一致性 ─────────────────────
 
   const handoversDir = join(root, "docs", "handovers");
   const handoversReadme = join(handoversDir, "README.md");
@@ -453,7 +327,7 @@ export async function scan(projectRoot, options = {}) {
     }
   }
 
-  // ── 11. 仓库专属检查 ──────────────────────
+  // ── 7. 仓库专属检查 ──────────────────────
 
   await loadCustomChecks(root, addFinding);
 
@@ -461,9 +335,6 @@ export async function scan(projectRoot, options = {}) {
 
   const bySeverity = { critical: [], warning: [], info: [] };
   for (const f of findings) bySeverity[f.severity].push(f);
-
-  const branch = gitRoot ? run("git rev-parse --abbrev-ref HEAD") : "n/a";
-  const lastCommit = gitRoot ? run("git log -1 --oneline") : "n/a";
 
   return {
     scanId: "gc-" + Date.now(),
@@ -474,7 +345,10 @@ export async function scan(projectRoot, options = {}) {
       warning: bySeverity.warning.length,
       info: bySeverity.info.length,
     },
-    context: { branch, lastCommit },
+    context: {
+      branch: gitRoot ? run("git rev-parse --abbrev-ref HEAD") : "n/a",
+      lastCommit: gitRoot ? run("git log -1 --oneline") : "n/a",
+    },
     findings,
   };
 }
@@ -507,13 +381,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else {
     console.log("\n=== GC Scan: " + result.scanId + " ===");
     console.log("  分支: " + result.context.branch + "  提交: " + result.context.lastCommit);
-    console.log("  总计: " + result.summary.total + "  (" + result.summary.critical + " critical, " + result.summary.warning + " warning, " + result.summary.info + " info)");
+    console.log(`  总计: ${result.summary.total}  (${result.summary.critical} critical, ${result.summary.warning} warning, ${result.summary.info} info)`);
     console.log("");
     for (const f of result.findings) {
       const icon = f.severity === "critical" ? "[CRIT]" : f.severity === "warning" ? "[WARN]" : "[INFO]";
       console.log("  " + icon + " " + f.message);
       if (f.file) console.log("      文件: " + f.file + (f.line ? ":" + f.line : ""));
-      if (f.detail) console.log("      " + f.detail.slice(0, 120));
+      if (f.detail) console.log("      " + f.detail.slice(0, 140));
       console.log("");
     }
   }

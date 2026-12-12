@@ -30,7 +30,6 @@
     ".agents/",
     ".claude/settings.json",
     ".github/workflows/harness-gc.yml",
-    ".lsp.json",
     "README.md",
     "README.en.md"
   ]

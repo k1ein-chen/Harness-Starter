@@ -19,7 +19,5 @@ jobs:
             echo "node --check $f"
             node --check "$f"
           done
-      - name: Run harness health check
-        run: node scripts/check.mjs
       - name: Run tests
         run: npm test

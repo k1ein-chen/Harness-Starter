@@ -187,25 +187,7 @@ describe("gc-scan: Dimension 2 — Git 状态", () => {
   });
 });
 
-describe("gc-scan: Dimension 3 — TODO/FIXME 密度", () => {
-  it("单文件 >5 个 TODO → info", async () => {
-    const { projectRoot, cleanup } = createVirtualProject({
-      "AGENTS.md": Fixtures.completeAgentsMd,
-      ".claude/settings.json": Fixtures.minimalSettingsJson,
-      ".agents/hooks/pre-tool-check.mjs": "// stub",
-      "src/heavy.mjs": "// TODO a\n// TODO b\n// TODO c\n// TODO d\n// TODO e\n// TODO f\n",
-    });
-    setMockGit();
-    const result = await scan(projectRoot);
-    const f = result.findings.find((f) => f.type === "todo_cluster");
-    expect(f).toBeDefined();
-    expect(f.severity).toBe("info");
-    expect(f.detail).toContain("6");
-    cleanup();
-  });
-});
-
-// ── Dimension 4: .gitignore 健康 ──
+// ── Dimension 3: .gitignore 健康 ──
 
 describe("gc-scan: Dimension 4 — .gitignore 健康", () => {
   it("缺少 .gitignore → warning", async () => {
@@ -254,19 +236,17 @@ describe("gc-scan: Dimension 5 — Hook 注册状态", () => {
     cleanup();
   });
 
-  it("必备 hook 未注册 → warning；可选 hook 未启用 → info", async () => {
+  it("必备 hook 未注册 → warning", async () => {
     const { projectRoot, cleanup } = createVirtualProject({
       "AGENTS.md": Fixtures.completeAgentsMd,
       ".claude/settings.json": '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"node .agents/hooks/session-context.mjs"}]}]}}',
       ".agents/hooks/pre-tool-check.mjs": "// stub",
       ".agents/hooks/session-context.mjs": "// stub",
-      ".agents/hooks/pre-compact.mjs": "// stub",
     });
     setMockGit();
     const result = await scan(projectRoot);
     const reg = result.findings.filter((f) => f.type === "hook_not_registered");
     expect(reg.find((f) => f.message.includes("pre-tool-check")).severity).toBe("warning");
-    expect(reg.find((f) => f.message.includes("pre-compact")).severity).toBe("info");
     expect(reg.find((f) => f.message.includes("session-context"))).toBeUndefined();
     cleanup();
   });

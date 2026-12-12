@@ -10,24 +10,22 @@ import { cpSync, existsSync, mkdirSync, readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { createVirtualProject } from "./setup.mjs";
-import { setMode } from "../scripts/mode.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-function makeProject(mode) {
+function makeProject() {
   const proj = createVirtualProject({});
   mkdirSync(join(proj.projectRoot, ".agents"), { recursive: true });
   cpSync(join(repoRoot, ".agents", "hooks"), join(proj.projectRoot, ".agents", "hooks"), { recursive: true });
-  // 用 mode.mjs 写状态，顺带验证 mode.mjs ↔ hook 的状态文件契约
-  if (mode) setMode(proj.projectRoot, mode);
   return proj;
 }
 
-function preTool(projectRoot, tool_name, tool_input) {
+function preTool(projectRoot, tool_name, tool_input, extraEnv = {}) {
   const res = spawnSync("node", [join(projectRoot, ".agents/hooks/pre-tool-check.mjs")], {
     input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name, tool_input }),
     encoding: "utf-8",
     timeout: 5000,
+    env: { ...process.env, ...extraEnv },
   });
   return { code: res.status, stderr: res.stderr };
 }
@@ -68,10 +66,10 @@ describe("pre-tool-check.mjs（Claude Code 协议）", () => {
     });
   }
 
-  it("node scripts/mode.mjs mode tweak 后放行危险命令，但 .env 仍被拦截", () => {
-    const { projectRoot, cleanup } = makeProject("tweak");
-    expect(preTool(projectRoot, "Bash", { command: "rm -rf build" }).code).toBe(0);
-    expect(preTool(projectRoot, "Write", { file_path: ".env" }).code).toBe(2);
+  it("单次 HARNESS_ALLOW_DANGEROUS=1 放行危险命令，但 .env 仍被拦截", () => {
+    const { projectRoot, cleanup } = makeProject();
+    expect(preTool(projectRoot, "Bash", { command: "rm -rf build" }, { HARNESS_ALLOW_DANGEROUS: "1" }).code).toBe(0);
+    expect(preTool(projectRoot, "Write", { file_path: ".env" }, { HARNESS_ALLOW_DANGEROUS: "1" }).code).toBe(2);
     cleanup();
   });
 });
