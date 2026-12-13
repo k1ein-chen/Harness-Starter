@@ -1,8 +1,8 @@
 /**
- * manifest.mjs — 内核文件清单（init 安装、upgrade 升级共用这一份）
+ * manifest.mjs — 8 文件小内核清单（仅留在本仓库给 init / 测试用，不装进用户项目）
  *
  * src  = 本仓库内的路径；dest = 目标项目里的路径。
- * userOwned = 只在首次安装时写入，之后归用户所有，upgrade 永不覆盖。
+ * userOwned = 只在首次安装时写入，之后归用户所有，--upgrade 永不覆盖。
  */
 
 export const REPO = "k1ein-chen/Harness-Starter";
@@ -13,19 +13,15 @@ const kernel = (path) => ({ src: path, dest: path, userOwned: false });
 const owned = (src, dest = src) => ({ src, dest, userOwned: true });
 
 export const KERNEL_FILES = [
-  // 用户所有：首次安装后由用户 / 清洗 Skill 维护
+  // 用户所有（4 个）：首次安装后归用户 / harness 技能维护，--upgrade 永不覆盖
   owned("template/AGENTS.md", "AGENTS.md"),
   owned("template/CLAUDE.md", "CLAUDE.md"),
-  owned("template/handovers-README.md", "docs/handovers/README.md"),
   owned(".claude/settings.json"),
   owned("template/gitignore", ".gitignore"), // npm 打包会丢弃 .gitignore，所以模板里不带点
 
-  // 内核：可随模板升级
-  kernel("scripts/manifest.mjs"),
-  kernel("scripts/gc-scan.mjs"),
-  kernel("scripts/upgrade.mjs"),
-  kernel(".agents/hooks/pre-tool-check.mjs"),
-  kernel(".agents/hooks/session-context.mjs"),
-  kernel(".agents/hooks/lib/harness-context.mjs"),
+  // 内核（4 个）：所有脚手架脚本收进单个 .harness/ 目录，--upgrade 可无损升级
+  kernel(".harness/gc-scan.mjs"),
+  kernel(".harness/pre-tool-check.mjs"),
+  kernel(".harness/session-context.mjs"),
   kernel(".github/workflows/harness-gc.yml"),
 ];

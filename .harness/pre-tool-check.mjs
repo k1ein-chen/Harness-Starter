@@ -10,7 +10,7 @@ import { join, dirname, resolve } from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const projectRoot = join(__dirname, "../..");
+const projectRoot = join(__dirname, "..");
 
 const input = readFileSync(0, "utf-8").trim();
 if (!input) process.exit(0);

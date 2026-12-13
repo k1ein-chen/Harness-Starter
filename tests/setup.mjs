@@ -59,7 +59,7 @@ export const Fixtures = {
     "# 项目概要\n用途：测试项目\n技术栈：Node.js\n跑测试：npm test\n\n# 行为准则\n## Think Before Coding\n## 消除信息差\n## 讨论与执行分离\n## Simplicity First\n## Surgical Changes\n## Goal-Driven\n",
 
   minimalSettingsJson:
-    '{\n  "hooks": {\n    "PreToolUse": [{"type": "command", "command": "node .agents/hooks/pre-tool-check.mjs"}],\n    "SessionStart": [{"type": "command", "command": "node .agents/hooks/session-context.mjs"}]\n  }\n}',
+    '{\n  "hooks": {\n    "PreToolUse": [{"hooks": [{"type": "command", "command": "node .harness/pre-tool-check.mjs"}]}],\n    "SessionStart": [{"hooks": [{"type": "command", "command": "node .harness/session-context.mjs"}]}]\n  }\n}',
 
   minimalLspJson:
     '{\n  "languages": {\n    "typescript": {\n      "command": "typescript-language-server",\n      "args": ["--stdio"],\n      "extensions": [".ts", ".tsx", ".js", ".jsx"]\n    }\n  }\n}',

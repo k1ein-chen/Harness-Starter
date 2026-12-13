@@ -7,7 +7,7 @@
 import { describe, it, expect } from "vitest";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
-import { scan } from "../scripts/gc-scan.mjs";
+import { scan } from "../.harness/gc-scan.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -20,6 +20,7 @@ const GATED_TYPES = [
   "settings_invalid",
   "missing_hook",
   "lockfile_out_of_sync",
+  "gitignore_blocks_harness",
 ];
 
 describe("self-audit: 本仓库通过自己的 gc-scan", () => {

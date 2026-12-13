@@ -33,6 +33,13 @@ argument-hint: "[handover | adr | sop] [主题]"
 
 ## 3. 更新索引并校验
 
-1. 在 `docs/handovers/README.md` 归档表的表头下方第一行插入：
+1. 若 `docs/handovers/README.md` 尚不存在，先创建索引表头：
+   ```markdown
+   # 工程交接与架构归档索引
+
+   | 归档日期 | 文档索引 | 核心主题摘要 | 状态标签 |
+   | :--- | :--- | :--- | :--- |
+   ```
+2. 在表头下方第一行插入：
    `| YYYY-MM-DD | [YYYY-MM-DD 标题](./文件名.md) | 1~2 句摘要 | 状态 |`
-2. 跑 `node scripts/gc-scan.mjs`，确认没有 `handover_*` 或 `doc_ref_broken` 告警。
+3. 跑 `node .harness/gc-scan.mjs`，确认没有 `handover_*` 或 `doc_ref_broken` 告警。

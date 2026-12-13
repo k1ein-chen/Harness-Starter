@@ -27,14 +27,13 @@ function collectMjs(dir) {
 }
 
 const targets = [
-  ...collectMjs(join(repoRoot, ".agents", "hooks")),
-  ...collectMjs(join(repoRoot, ".claude", "hooks")),
+  ...collectMjs(join(repoRoot, ".harness")),
   ...collectMjs(join(repoRoot, "scripts")),
 ].filter((p) => statSync(p).isFile());
 
 describe("真实源码语法检查（node --check）", () => {
-  it("应至少覆盖 hooks 与 scripts 下的源文件", () => {
-    expect(targets.length).toBeGreaterThanOrEqual(6);
+  it("应至少覆盖 .harness 与 scripts 下的源文件", () => {
+    expect(targets.length).toBeGreaterThanOrEqual(5);
   });
 
   for (const file of targets) {

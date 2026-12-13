@@ -15,13 +15,13 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 function makeProject() {
   const proj = createVirtualProject({});
-  mkdirSync(join(proj.projectRoot, ".agents"), { recursive: true });
-  cpSync(join(repoRoot, ".agents", "hooks"), join(proj.projectRoot, ".agents", "hooks"), { recursive: true });
+  mkdirSync(join(proj.projectRoot, ".harness"), { recursive: true });
+  cpSync(join(repoRoot, ".harness", "pre-tool-check.mjs"), join(proj.projectRoot, ".harness", "pre-tool-check.mjs"));
   return proj;
 }
 
 function preTool(projectRoot, tool_name, tool_input, extraEnv = {}) {
-  const res = spawnSync("node", [join(projectRoot, ".agents/hooks/pre-tool-check.mjs")], {
+  const res = spawnSync("node", [join(projectRoot, ".harness/pre-tool-check.mjs")], {
     input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name, tool_input }),
     encoding: "utf-8",
     timeout: 5000,

@@ -1,12 +1,16 @@
 /**
- * harness-context.mjs — 钩子共享的上下文读取工具
+ * SessionStart Hook — 会话冷启动上下文注入
  *
- * 纯 Node.js 标准库实现；所有函数在文件或 git 缺失时返回 null，不抛出未捕获异常。
+ * 读取当前 Git 状态与最新一条交接卡的路由摘要；空仓或无交接记录时安静降级。
  */
 
 import { execSync } from "child_process";
 import { existsSync, readFileSync } from "fs";
-import { join } from "path";
+import { join, dirname, resolve } from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const defaultProjectRoot = join(__dirname, "..");
 
 const run = (cmd, projectRoot, timeout = 3000) => {
   try {
@@ -21,32 +25,16 @@ const run = (cmd, projectRoot, timeout = 3000) => {
   }
 };
 
-/** 获取 Harness 相关标准路径 */
-export function getHarnessPaths(projectRoot) {
-  const harnessDir = join(projectRoot, ".harness");
-  return {
-    root: projectRoot,
-    harnessDir,
-    versionFile: join(harnessDir, "version.json"),
-    handoversDir: join(projectRoot, "docs", "handovers"),
-    handoversReadme: join(projectRoot, "docs", "handovers", "README.md"),
-    agentsDir: join(projectRoot, ".agents"),
-    claudeDir: join(projectRoot, ".claude"),
-  };
-}
-
 /**
  * 获取 Git 上下文
  * @returns {{ branch: string, status: string, changedFiles: string[], lastCommit: string } | null}
  */
 export function getGitContext(projectRoot) {
   if (!run("git rev-parse --show-toplevel", projectRoot)) return null;
-
   const branch = run("git rev-parse --abbrev-ref HEAD", projectRoot) || "unknown";
   const status = run("git status --short", projectRoot);
   const changedFiles = status.split("\n").filter(Boolean).map((l) => l.trim());
   const lastCommit = run("git log -1 --oneline", projectRoot);
-
   return { branch, status, changedFiles, lastCommit };
 }
 
@@ -55,11 +43,12 @@ export function getGitContext(projectRoot) {
  * @returns {{ date: string, title: string, summary: string, routeMap: string[] } | null}
  */
 export function getLatestHandoverSummary(projectRoot) {
-  const paths = getHarnessPaths(projectRoot);
-  if (!existsSync(paths.handoversReadme)) return null;
+  const handoversDir = join(projectRoot, "docs", "handovers");
+  const readmePath = join(handoversDir, "README.md");
+  if (!existsSync(readmePath)) return null;
 
   try {
-    const lines = readFileSync(paths.handoversReadme, "utf-8").split("\n");
+    const lines = readFileSync(readmePath, "utf-8").split("\n");
     const headerIdx = lines.findIndex((l) => l.includes("| :---") || l.includes("|:---"));
     if (headerIdx === -1) return null;
 
@@ -79,7 +68,7 @@ export function getLatestHandoverSummary(projectRoot) {
 
     const routeMap = [];
     if (docRelPath) {
-      const fullDocPath = join(paths.handoversDir, docRelPath);
+      const fullDocPath = join(handoversDir, docRelPath);
       if (existsSync(fullDocPath)) {
         const docContent = readFileSync(fullDocPath, "utf-8");
         const sectionMatch = docContent.split("## 🗺️ 路由式摘要")[1] || docContent.split("## 路由式摘要")[1];
@@ -114,4 +103,44 @@ export function getClaudeMdStatus(projectRoot) {
     hasPlaceholders: Boolean(withPlaceholder),
     file: withPlaceholder || existing[0],
   };
+}
+
+/** 生成 SessionStart 输出文本 */
+export function buildSessionContext(projectRoot = defaultProjectRoot) {
+  const lines = ["--- SessionStart Hook ---"];
+
+  const git = getGitContext(projectRoot);
+  if (git) {
+    lines.push("分支: " + git.branch);
+    lines.push(git.changedFiles.length > 0 ? `未提交变更: ${git.changedFiles.length} 个文件` : "工作区: 干净");
+  } else {
+    lines.push("分支: （非 git 目录）");
+  }
+
+  const handover = getLatestHandoverSummary(projectRoot);
+  if (handover) {
+    lines.push("---");
+    lines.push(`最新交接断点 [${handover.date}]: ${handover.title}`);
+    if (handover.summary) lines.push("摘要: " + handover.summary);
+    if (handover.routeMap.length > 0) {
+      lines.push("路由导引:");
+      for (const r of handover.routeMap) lines.push("  " + r);
+    }
+  } else {
+    lines.push("---");
+    lines.push("交接状态: 尚无交接卡（收工时可用 handover 技能归档到 docs/handovers/）");
+  }
+
+  const claude = getClaudeMdStatus(projectRoot);
+  if (claude.exists && claude.hasPlaceholders) {
+    lines.push("---");
+    lines.push(`⚠️ ${claude.file} 还有【待填写】占位符，建议先完善或运行 harness 技能`);
+  }
+
+  lines.push("------------------------");
+  return lines.join("\n");
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.stdout.write(buildSessionContext(defaultProjectRoot));
 }

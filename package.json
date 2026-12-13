@@ -26,8 +26,11 @@
   },
   "files": [
     "template/",
-    "scripts/",
-    ".agents/",
+    "scripts/init.mjs",
+    "scripts/manifest.mjs",
+    ".harness/gc-scan.mjs",
+    ".harness/pre-tool-check.mjs",
+    ".harness/session-context.mjs",
     ".claude/settings.json",
     ".github/workflows/harness-gc.yml",
     "README.md",

@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, vi } from "vitest";
-import { scan, inventoryAgentText } from "../scripts/gc-scan.mjs";
+import { scan, inventoryAgentText } from "../.harness/gc-scan.mjs";
 import { createVirtualProject, Fixtures } from "./setup.mjs";
 
 const mockExecResults = globalThis.__gcMockExecResults || (globalThis.__gcMockExecResults = {});
@@ -135,7 +135,7 @@ describe("gc-scan: Dimension 2 — Git 状态", () => {
     const { projectRoot, cleanup } = createVirtualProject({ "AGENTS.md": Fixtures.completeAgentsMd });
     setMockGit({
       diff: [
-        "+++ b/scripts/gc-scan.mjs", "+  console.log('cli output');",
+        "+++ b/.harness/gc-scan.mjs", "+  console.log('cli output');",
         "+++ b/tests/a.test.mjs", "+  console.log('fixture'); debugger;",
       ].join("\n"),
     });
@@ -189,12 +189,12 @@ describe("gc-scan: Dimension 2 — Git 状态", () => {
 
 // ── Dimension 3: .gitignore 健康 ──
 
-describe("gc-scan: Dimension 4 — .gitignore 健康", () => {
+describe("gc-scan: Dimension 3 — .gitignore 健康", () => {
   it("缺少 .gitignore → warning", async () => {
     const { projectRoot, cleanup } = createVirtualProject({
       "AGENTS.md": Fixtures.completeAgentsMd,
       ".claude/settings.json": Fixtures.minimalSettingsJson,
-      ".agents/hooks/pre-tool-check.mjs": "// stub",
+      ".harness/pre-tool-check.mjs": "// stub",
     });
     setMockGit();
     const result = await scan(projectRoot);
@@ -203,16 +203,30 @@ describe("gc-scan: Dimension 4 — .gitignore 健康", () => {
     expect(f.severity).toBe("warning");
     cleanup();
   });
+
+  it(".gitignore 误忽略整个 .harness/ → warning（附修复指南）", async () => {
+    const { projectRoot, cleanup } = createVirtualProject({
+      "AGENTS.md": Fixtures.completeAgentsMd,
+      ".gitignore": "node_modules/\n.harness/\n",
+    });
+    setMockGit();
+    const result = await scan(projectRoot);
+    const f = result.findings.find((f) => f.type === "gitignore_blocks_harness");
+    expect(f).toBeDefined();
+    expect(f.severity).toBe("warning");
+    expect(f.detail).toContain(".harness/.upgrade-backups/");
+    cleanup();
+  });
 });
 
-// ── Dimension 5: Hook 注册状态 ──
+// ── Dimension 4: Hook 注册状态 ──
 
-describe("gc-scan: Dimension 5 — Hook 注册状态", () => {
+describe("gc-scan: Dimension 4 — Hook 注册状态", () => {
   it("缺失关键 Hook → critical", async () => {
     const { projectRoot, cleanup } = createVirtualProject({
       "AGENTS.md": Fixtures.completeAgentsMd,
       ".claude/settings.json": Fixtures.minimalSettingsJson,
-      ".agents/hooks/": null, // 空目录
+      ".harness/": null, // 空目录
     });
     setMockGit();
     const result = await scan(projectRoot);
@@ -225,8 +239,8 @@ describe("gc-scan: Dimension 5 — Hook 注册状态", () => {
     const { projectRoot, cleanup } = createVirtualProject({
       "AGENTS.md": Fixtures.completeAgentsMd,
       ".claude/settings.json": '{\n  // comment\n  "hooks": {}\n}',
-      ".agents/hooks/pre-tool-check.mjs": "// stub",
-      ".agents/hooks/session-context.mjs": "// stub",
+      ".harness/pre-tool-check.mjs": "// stub",
+      ".harness/session-context.mjs": "// stub",
     });
     setMockGit();
     const result = await scan(projectRoot);
@@ -239,9 +253,9 @@ describe("gc-scan: Dimension 5 — Hook 注册状态", () => {
   it("必备 hook 未注册 → warning", async () => {
     const { projectRoot, cleanup } = createVirtualProject({
       "AGENTS.md": Fixtures.completeAgentsMd,
-      ".claude/settings.json": '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"node .agents/hooks/session-context.mjs"}]}]}}',
-      ".agents/hooks/pre-tool-check.mjs": "// stub",
-      ".agents/hooks/session-context.mjs": "// stub",
+      ".claude/settings.json": '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"node .harness/session-context.mjs"}]}]}}',
+      ".harness/pre-tool-check.mjs": "// stub",
+      ".harness/session-context.mjs": "// stub",
     });
     setMockGit();
     const result = await scan(projectRoot);
@@ -322,18 +336,18 @@ describe("gc-scan: Dimension 10 — 交接索引一致性", () => {
 
 // ── Dimension 11: 仓库专属检查 ──
 
-describe("gc-scan: Dimension 11 — scripts/checks/*.mjs", () => {
+describe("gc-scan: Dimension 7 — .harness/checks/*.mjs", () => {
   it("专属检查报告违规（附修复指南）；抛错的检查单独报告且不中断扫描", async () => {
     const { projectRoot, cleanup } = createVirtualProject({
       "AGENTS.md": "# ok",
       "src/ui/Button.js": "import db from '../server/db.js'",
-      "scripts/checks/ui-no-server.mjs": [
+      ".harness/checks/ui-no-server.mjs": [
         "import { readFileSync } from 'fs';",
         "import { join } from 'path';",
         "export default (root) => readFileSync(join(root, 'src/ui/Button.js'), 'utf-8').includes('/server/')",
         "  ? [{ file: 'src/ui/Button.js', message: 'UI 层直接引用了 server', fix: '改为调用 src/api/', severity: 'critical' }] : [];",
       ].join("\n"),
-      "scripts/checks/broken.mjs": "export default () => { throw new Error('boom') }",
+      ".harness/checks/broken.mjs": "export default () => { throw new Error('boom') }",
     });
     setMockGit();
     const result = await scan(projectRoot);

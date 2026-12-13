@@ -3,12 +3,12 @@
     "PreToolUse": [
       {
         "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell",
-        "hooks": [{ "type": "command", "command": "node .agents/hooks/pre-tool-check.mjs" }]
+        "hooks": [{ "type": "command", "command": "node .harness/pre-tool-check.mjs" }]
       }
     ],
     "SessionStart": [
       {
-        "hooks": [{ "type": "command", "command": "node .agents/hooks/session-context.mjs" }]
+        "hooks": [{ "type": "command", "command": "node .harness/session-context.mjs" }]
       }
     ]
   },

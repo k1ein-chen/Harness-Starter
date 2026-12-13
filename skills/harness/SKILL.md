@@ -10,7 +10,7 @@ description: Harness Starter 统一入口，覆盖两种场景：（1）从零�
 ## 0. 准备与自动分流
 
 1. 检查目录是否为 git 仓库；若已有提交但工作区不干净（`git status -s` 有输出），先请用户提交或暂存。老项目清洗前新建分支 `harness/clean-<日期>`。
-2. 仓库里还没有 `scripts/gc-scan.mjs` 的，先装入 12 文件小内核：`npx github:k1ein-chen/Harness-Starter`（已有文件自动跳过）。
+2. 仓库里还没有 `.harness/gc-scan.mjs` 的，先装入 8 文件小内核：`npx github:k1ein-chen/Harness-Starter`（已有文件自动跳过，不碰业务目录）。
 3. 判断模式（若处于“刚写了一点代码但还没定方向”的中间状态，用一句话问用户选哪条路，不要擅自猜）：
    - **模式 A｜从零开始（新项目建档）**：空仓、刚初始化，或用户要求“初始化 / 聊第一性原理 / 建初始文档”。
    - **模式 B｜进行到一半（老项目清洗加固）**：已有业务代码或历史规则文档，或用户要求“清洗 / 规整 / 整理 / 加固”。
@@ -34,11 +34,11 @@ description: Harness Starter 统一入口，覆盖两种场景：（1）从零�
 
 1. **精简 `AGENTS.md`（≤ 1.5 KB）**：替换【待填写】占位符，写清一句话定位、测试/运行命令、核心红线与判断原则；保留 `CLAUDE.md` 为一行 `@AGENTS.md`。
 2. **首份架构决策卡（ADR）**：按 `handover` 技能在 `docs/handovers/` 下新建 `YYYY-MM-DD_<topic>.md` 并登记到 `docs/handovers/README.md`，顶部保留「路由式摘要」，正文记录第一性原理结论、MVP 边界、反目标与技术选型依据。它留在交接中心，平时不占上下文，新会话自动冷启动注入。
-3. **第一条硬检查（如有明确红线）**：若用户提出了可机器检查的红线，直接落进项目 linter/测试或目标仓库 scripts/checks 目录的 `.mjs` 文件，并先故意违规证明它拦得住。
+3. **第一条硬检查（如有明确红线）**：若用户提出了可机器检查的红线，直接落进项目 linter/测试或目标仓库 .harness/checks 目录的 `.mjs` 文件，并先故意违规证明它拦得住。
 
 ### A3. 验收
 
-- `node scripts/gc-scan.mjs --ci` 退出码为 0，且无 `placeholder`、`root_over_budget`、`handover_*`、`doc_ref_broken` 告警。
+- `node .harness/gc-scan.mjs --ci` 退出码为 0，且无 `placeholder`、`root_over_budget`、`handover_*`、`doc_ref_broken` 告警。
 - 若项目已有测试命令或运行验收命令，实际跑通一次作为基线。
 
 ---
@@ -47,7 +47,7 @@ description: Harness Starter 统一入口，覆盖两种场景：（1）从零�
 
 ### B1. 盘点与分类
 
-记录基线：项目现有测试命令的结果，以及 `node scripts/gc-scan.mjs --inventory` 的输出。逐个读列出的文件，把每条规则归入四类之一，同时找出仓库里与规则冲突的现存代码（坏例子）：
+记录基线：项目现有测试命令的结果，以及 `node .harness/gc-scan.mjs --inventory` 的输出。逐个读列出的文件，把每条规则归入四类之一，同时找出仓库里与规则冲突的现存代码（坏例子）：
 
 | 类 | 判断标准 | 处理 |
 |---|---|---|
@@ -65,10 +65,10 @@ description: Harness Starter 统一入口，覆盖两种场景：（1）从零�
 按信任倒金字塔选实现方式（尽量靠前）：
 1. **改设计 / 类型封死**：能通过改 API、收窄类型、抽统一入口让错误写法根本写不出来或编译不过，就优先改设计；
 2. **接入项目已有工具**：项目已有的 linter（ESLint、ruff 等）或测试框架；
-3. **写检查脚本**：前两层搞不定的规则，写在目标仓库 scripts/checks 目录的 `.mjs` 文件（`gc-scan` 会自动加载）：
+3. **写检查脚本**：前两层搞不定的规则，写在目标仓库 .harness/checks 目录的 `.mjs` 文件（`gc-scan` 会自动加载）：
 
 ```js
-// scripts/checks/ui-no-server.mjs —— 返回空数组表示通过
+// .harness/checks/ui-no-server.mjs —— 返回空数组表示通过
 import { readFileSync } from "fs";
 import { join } from "path";
 export default function (root) {
@@ -89,5 +89,5 @@ export default function (root) {
 
 ### B5. 验收与报告
 
-- 全部满足才算完成：项目测试与运行验收命令相对基线无新增失败、`node scripts/gc-scan.mjs --ci` 退出码为 0 且无 `doc_ref_broken` / `root_over_budget`、每条新检查有“违规报错 / 修复通过”记录、`git diff --stat` 未超出确认范围。连续 3 轮修不好就停下质疑前提并汇报。
+- 全部满足才算完成：项目测试与运行验收命令相对基线无新增失败、`node .harness/gc-scan.mjs --ci` 退出码为 0 且无 `doc_ref_broken` / `root_over_budget`、每条新检查有“违规报错 / 修复通过”记录、`git diff --stat` 未超出确认范围。连续 3 轮修不好就停下质疑前提并汇报。
 - 按 `handover` 技能写清洗报告并登记到 `docs/handovers/README.md`：记录清洗前后字节数、规则去向表、新增检查与生效证明、遗留待办。最后告知用户回滚命令与下次重跑时机（`gc-scan` 报超预算/失效引用，或 Agent 反复犯同一类错时）。

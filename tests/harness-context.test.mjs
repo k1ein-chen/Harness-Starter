@@ -1,14 +1,14 @@
 /**
- * tests/harness-context.test.mjs — harness-context.mjs 共享工具库测试
+ * tests/harness-context.test.mjs — .harness/session-context.mjs 上下文读取测试
  */
 
 import { describe, it, expect, vi } from "vitest";
 import {
-  getHarnessPaths,
   getGitContext,
   getLatestHandoverSummary,
   getClaudeMdStatus,
-} from "../.agents/hooks/lib/harness-context.mjs";
+  buildSessionContext,
+} from "../.harness/session-context.mjs";
 import { createVirtualProject } from "./setup.mjs";
 
 vi.mock("child_process", () => ({
@@ -16,16 +16,6 @@ vi.mock("child_process", () => ({
     throw new Error("no git");
   }),
 }));
-
-describe("getHarnessPaths", () => {
-  it("返回标准 .harness 与交接路径", () => {
-    const { projectRoot, cleanup } = createVirtualProject({});
-    const paths = getHarnessPaths(projectRoot);
-    expect(paths.versionFile.replace(/\\/g, "/")).toContain(".harness/version.json");
-    expect(paths.handoversDir.replace(/\\/g, "/")).toContain("docs/handovers");
-    cleanup();
-  });
-});
 
 describe("getGitContext", () => {
   it("非 git 目录 → 返回 null", () => {
@@ -73,7 +63,7 @@ describe("getLatestHandoverSummary", () => {
   });
 });
 
-describe("getClaudeMdStatus", () => {
+describe("getClaudeMdStatus & buildSessionContext", () => {
   it("规则文件缺失 → exists=false", () => {
     const { projectRoot, cleanup } = createVirtualProject({});
     expect(getClaudeMdStatus(projectRoot).exists).toBe(false);
@@ -89,6 +79,7 @@ describe("getClaudeMdStatus", () => {
     expect(result.exists).toBe(true);
     expect(result.hasPlaceholders).toBe(true);
     expect(result.file).toBe("AGENTS.md");
+    expect(buildSessionContext(projectRoot)).toContain("待填写");
     cleanup();
   });
 

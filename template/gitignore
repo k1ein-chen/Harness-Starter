@@ -1,5 +1,4 @@
 node_modules/
 .harness/.upgrade-backups/
-.harness/.upgrade-tmp/
 .DS_Store
 Thumbs.db

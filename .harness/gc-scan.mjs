@@ -1,27 +1,26 @@
 /**
- * gc-scan.mjs — Harness Starter 唯一健康体检与门禁入口
+ * .harness/gc-scan.mjs — Harness Starter 唯一健康体检与门禁入口
  *
  * 确定性检查，零运行时依赖，每条 finding 都写明「怎么修」。
  *
  * 用法:
- *   node scripts/gc-scan.mjs [--json] [--ci]
- *   node scripts/gc-scan.mjs --inventory [--json]
+ *   node .harness/gc-scan.mjs [--json] [--ci]
+ *   node .harness/gc-scan.mjs --inventory [--json]
  *
  * 扫描维度:
  *   1. 根指令 — AGENTS.md / CLAUDE.md 存在、字节预算（≤ 3 KB）、无占位符
  *   2. Git 状态 — 未提交变更数、业务代码调试残留、依赖变更但 lock 文件未同步
- *   3. .gitignore 健康 — 存在且忽略关键目录
+ *   3. .gitignore 健康 — 存在、不误忽略整个 .harness/、忽略关键临时目录
  *   4. Hook 注册 — 核心 Hook 文件存在，settings.json 为严格 JSON 且已注册
  *   5. 文档引用漂移 — Markdown 引用的仓库路径必须真实存在
  *   6. 交接索引 — docs/handovers/ 文档命名、登记到 README、含「路由式摘要」
- *   7. 仓库专属检查 — 自动加载 scripts/checks/*.mjs
+ *   7. 仓库专属检查 — 自动加载 .harness/checks/*.mjs
  */
 
 import { readFileSync, existsSync, readdirSync } from "fs";
 import { join, dirname, resolve, relative, basename } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { execSync } from "child_process";
-import { KERNEL_FILES } from "./manifest.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const defaultProjectRoot = resolve(__dirname, "..");
@@ -35,10 +34,12 @@ const SKIP_DIRS = new Set(["node_modules", ".git", ".harness", "dist", "build", 
 const ALWAYS_LOADED = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".windsurfrules", ".clinerules", ".github/copilot-instructions.md"];
 const HUMAN_DOCS = /^(README|CHANGELOG|LICENSE|CODE_OF_CONDUCT|SECURITY)(\.[\w-]+)?\.md$/i;
 
+const isIgnoredRuntimeDir = (dir, name) => (name === "loops" || name === "reviews") && basename(dir) === ".claude";
+
 function collectMarkdown(dir, out = [], depth = 0) {
   if (depth > 6 || !existsSync(dir)) return out;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (SKIP_DIRS.has(entry.name)) continue;
+    if (SKIP_DIRS.has(entry.name) || isIgnoredRuntimeDir(dir, entry.name)) continue;
     const full = join(dir, entry.name);
     if (entry.isDirectory()) collectMarkdown(full, out, depth + 1);
     else if (entry.name.endsWith(".md")) out.push(full);
@@ -77,7 +78,7 @@ export function inventoryAgentText(root) {
   const walk = (dir, depth = 0) => {
     if (depth > 6 || !existsSync(dir)) return;
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (SKIP_DIRS.has(entry.name)) continue;
+      if (SKIP_DIRS.has(entry.name) || isIgnoredRuntimeDir(dir, entry.name)) continue;
       const full = join(dir, entry.name);
       if (entry.isDirectory()) {
         walk(full, depth + 1);
@@ -102,11 +103,11 @@ export function inventoryAgentText(root) {
 }
 
 /**
- * 加载仓库专属检查 scripts/checks/*.mjs。
+ * 加载仓库专属检查 .harness/checks/*.mjs。
  * 每个文件 export default (root) => [{ message, fix, file?, line?, severity? }]（支持 async）。
  */
 async function loadCustomChecks(root, addFinding) {
-  const dir = join(root, "scripts", "checks");
+  const dir = join(root, ".harness", "checks");
   if (!existsSync(dir)) return;
   for (const name of readdirSync(dir).filter((f) => f.endsWith(".mjs")).sort()) {
     const id = "custom:" + name.replace(/\.mjs$/, "");
@@ -114,10 +115,10 @@ async function loadCustomChecks(root, addFinding) {
       const mod = await import(pathToFileURL(join(dir, name)).href);
       const results = (await mod.default(root)) || [];
       for (const r of results) {
-        addFinding(id, r.severity || "warning", r.file || "scripts/checks/" + name, r.line || 0, r.message, r.fix ? "修复：" + r.fix : "");
+        addFinding(id, r.severity || "warning", r.file || ".harness/checks/" + name, r.line || 0, r.message, r.fix ? "修复：" + r.fix : "");
       }
     } catch (e) {
-      addFinding("custom_check_error", "warning", "scripts/checks/" + name, 0, "专属检查运行出错: " + e.message, "修复：确认文件 export default 一个接收 root、返回数组的函数");
+      addFinding("custom_check_error", "warning", ".harness/checks/" + name, 0, "专属检查运行出错: " + e.message, "修复：确认文件 export default 一个接收 root、返回数组的函数");
     }
   }
 }
@@ -180,9 +181,9 @@ export async function scan(projectRoot) {
       addFinding("many_uncommitted", "info", ".", 0, `大量未提交变更 (${uncommittedLines.length} 个文件)`, "建议分批及时提交");
     }
 
-    // 只看业务代码新增行（跳过内核脚本与测试文件）
-    const kernelPaths = new Set(KERNEL_FILES.map((f) => f.dest));
-    const isExempt = (p) => kernelPaths.has(p) || /(^|\/)(tests?|__tests__)\//.test(p) || /\.(test|spec)\.\w+$/.test(p);
+    // 只看业务代码新增行（跳过 .harness/ 脚本、安装器与测试文件）
+    const isExempt = (p) =>
+      p.startsWith(".harness/") || p === "scripts/init.mjs" || /(^|\/)(tests?|__tests__)\//.test(p) || /\.(test|spec)\.\w+$/.test(p);
     let currentFile = "";
     const diffContent = (run("git diff --unified=0") + "\n" + run("git diff --cached --unified=0"))
       .split("\n")
@@ -232,8 +233,19 @@ export async function scan(projectRoot) {
 
   const gitignorePath = join(root, ".gitignore");
   if (existsSync(gitignorePath)) {
-    const giContent = readFileSync(gitignorePath, "utf-8");
-    for (const entry of ["node_modules/", ".harness/"]) {
+    const giLines = readFileSync(gitignorePath, "utf-8").split(/\r?\n/).map((l) => l.trim());
+    if (giLines.some((l) => l === ".harness" || l === ".harness/")) {
+      addFinding(
+        "gitignore_blocks_harness",
+        "warning",
+        ".gitignore",
+        0,
+        ".gitignore 忽略了整个 .harness/ 目录",
+        "修复：改为只忽略 .harness/.upgrade-backups/，否则 .harness/gc-scan.mjs 无法提交到 Git，CI 会找不到脚本"
+      );
+    }
+    const giContent = giLines.join("\n");
+    for (const entry of ["node_modules/", ".harness/.upgrade-backups/"]) {
       if (!giContent.includes(entry) && existsSync(join(root, entry.replace(/\/$/, "")))) {
         addFinding("gitignore_missing", "info", ".gitignore", 0, ".gitignore 建议添加: " + entry, entry + " 存在但未被忽略");
       }
@@ -244,13 +256,13 @@ export async function scan(projectRoot) {
 
   // ── 4. Hook 注册状态 ──────────────────────
 
-  const hooksDir = join(root, ".agents", "hooks");
-  if (existsSync(hooksDir)) {
-    const hooksFiles = readdirSync(hooksDir).filter((f) => f.endsWith(".mjs"));
+  const harnessDir = join(root, ".harness");
+  if (existsSync(harnessDir)) {
+    const harnessFiles = readdirSync(harnessDir).filter((f) => f.endsWith(".mjs"));
     const required = { "pre-tool-check.mjs": "PreToolUse", "session-context.mjs": "SessionStart" };
     for (const h of Object.keys(required)) {
-      if (!hooksFiles.includes(h)) {
-        addFinding("missing_hook", "critical", ".agents/hooks", 0, "缺失 Hook: " + h, "修复：运行 node scripts/upgrade.mjs 补回核心 Hook");
+      if (!harnessFiles.includes(h)) {
+        addFinding("missing_hook", "critical", ".harness", 0, "缺失 Hook: " + h, "修复：运行 npx github:k1ein-chen/Harness-Starter --upgrade 补回核心 Hook");
       }
     }
 
@@ -274,7 +286,7 @@ export async function scan(projectRoot) {
             ".claude/settings.json",
             0,
             "Hook 未注册: " + h,
-            `修复：在 hooks.${ev} 中加入 { "hooks": [{ "type": "command", "command": "node .agents/hooks/${h}" }] }`
+            `修复：在 hooks.${ev} 中加入 { "hooks": [{ "type": "command", "command": "node .harness/${h}" }] }`
           );
         }
       }
@@ -357,7 +369,7 @@ export async function scan(projectRoot) {
 // CLI 入口
 // ═══════════════════════════════════════════════════════════════════
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const isJson = process.argv.includes("--json");
   const isCi = process.argv.includes("--ci");
 
