@@ -1,24 +1,14 @@
-<div align="center">
-
 # Harness Starter
 
-A **4-file zero-clutter universal kernel + unified global skill** engineering harness for AI coding agents.  
-Start greenfield projects from first principles with lean docs and guardrails; clean existing repos by turning prose rules into deterministic checks.
+Let code govern your AI, instead of piling more rules into `AGENTS.md`.
 
-<p>
-  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License">
-  <img src="https://img.shields.io/badge/agent-Claude%20Code%20%7C%20Codex%20%7C%20Cursor-blue" alt="Multi-Agent">
-  <img src="https://img.shields.io/badge/tests-70%20passing-brightgreen" alt="70 tests passing">
-</p>
+Every time a coding agent makes a mistake, the usual reflex is to append another "never do X" line to a Markdown file. Over time, the docs bloat, models still ignore them, and context gets wasted. Meanwhile, heavy agent frameworks dump dozens of workflow files into your repo and take control away from you.
 
-> **Core idea**: Prose instructions are the least reliable layer for constraining agents.  
-> One global `harness` skill covers both stages — first-principles setup (lean `AGENTS.md` + initial ADR) for new repos, and prose-to-checks cleanup for existing repos. Default install adds only **4 vendor-neutral files** (zero pollution in your business dirs; delete `.harness/` to uninstall). Pass `--claude` to opt into Claude Code safety hooks.
+**Harness Starter goes the other way.** Anything a type, test, or script can catch doesn't belong in prose. For new projects, it helps you lock in direction through quick recommended choices; for existing repos, it turns verbal rules into automated checks — while staying light enough to leave your source directories untouched. Don't want it anymore? Delete `.harness/` and it's gone.
 
-<br>
+Model-agnostic and agent-agnostic. Hand this repo URL to your agent and let it handle the rest — hack on it and make it your own.
 
-https://github.com/k1ein-chen/Harness-Starter
-
-</div>
+[中文](README.md)
 
 ---
 

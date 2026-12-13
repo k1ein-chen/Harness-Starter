@@ -1,26 +1,14 @@
-<div align="center">
-
 # Harness Starter
 
-**4 文件零污染通用内核 + 全局统一 Skill** 的 AI Agent 工程脚手架  
-新项目从第一性原理立极简文档与硬护栏；老项目把冗长文字规矩变成持续生效的代码检查与安全拦截
+让代码去管 AI，而不是往 `AGENTS.md` 里越写越长。
 
-<p>
-  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License">
-  <img src="https://img.shields.io/badge/agent-Claude%20Code%20%7C%20Codex%20%7C%20Cursor-blue" alt="Multi-Agent">
-  <img src="https://img.shields.io/badge/tests-70%20passing-brightgreen" alt="70 tests passing">
-</p>
+每当 AI 犯一次错，大多数人的第一反应是往规则文档里再加一行“不要做 X”。久而久之，文档堆成山，AI 照样无视，还白白吃掉上下文；而另一类重型框架又太重，一装就往仓库里塞满流程文件，把控制权拿走了。
 
-> **核心思路**：自然语言规则是约束 Agent 最不可靠的一层。  
-> 用全局 `harness` Skill 覆盖两种场景——新项目聊透第一性原理只落极简 `AGENTS.md` + 首份 ADR；老项目把可强制规则改写成代码检查并删掉废话。默认只装 **4 个全 Agent 通用的文件**（零厂商绑定，不碰业务目录，删 `.harness/` 即卸载）；Claude Code 用户可加 `--claude` 启用硬拦截 Hook。
+**Harness Starter 走的是反方向。** 能用类型、测试和脚本拦住的，绝不写成文字；新项目帮你在选择题里定好方向，老项目把口头规矩洗成自动检查，同时保持足够轻——不碰你的业务目录，哪天不想要了，删掉 `.harness/` 就一干二净。
 
-<br>
+不锁模型，不锁工具。把链接丢给你的 Agent，剩下的让它自己办；拿去改，把它变成你自己的。
 
-https://github.com/k1ein-chen/Harness-Starter
-
-[小红书](https://www.xiaohongshu.com/user/profile/5c63da27000000001202556a)
-
-</div>
+[English](README.en.md) · [小红书](https://www.xiaohongshu.com/user/profile/5c63da27000000001202556a)
 
 ---
 
