@@ -1,14 +1,25 @@
+<div align="center">
+
 # Harness Starter
 
 Let code govern your AI, instead of piling more rules into `AGENTS.md`.
+
+<p>
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License">
+  <img src="https://img.shields.io/badge/agent-Claude%20Code%20%7C%20Codex%20%7C%20Cursor-blue" alt="Multi-Agent">
+</p>
+
+[中文](README.md)
+
+</div>
+
+---
 
 Every time a coding agent makes a mistake, the usual reflex is to append another "never do X" line to a Markdown file. Over time, the docs bloat, models still ignore them, and context gets wasted. Meanwhile, heavy agent frameworks dump dozens of workflow files into your repo and take control away from you.
 
 **Harness Starter goes the other way.** Anything a type, test, or script can catch doesn't belong in prose. For new projects, it helps you lock in direction through quick recommended choices; for existing repos, it turns verbal rules into automated checks — while staying light enough to leave your source directories untouched. Don't want it anymore? Delete `.harness/` and it's gone.
 
 Model-agnostic and agent-agnostic. Hand this repo URL to your agent and let it handle the rest — hack on it and make it your own.
-
-[中文](README.md)
 
 ---
 
