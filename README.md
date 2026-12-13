@@ -45,9 +45,9 @@ npx skills add k1ein-chen/Harness-Starter --skill harness --skill handover -g
 然后打开你的项目，按阶段直接对 Agent 说：
 
 - **从零开新项目**：`帮我用 harness 初始化这个项目，先聊第一性原理`  
-  Agent 会先用 4 个核心问题帮你厘清本质痛点、MVP 边界、反目标、技术选型与红线，确认后再落盘极简 `AGENTS.md`、首份架构决策卡（ADR）和初始硬检查。
+  Agent 会先用 4 个核心问题帮你厘清本质痛点、MVP 边界、反目标、技术选型与运行验收方式、核心红线，确认后再落盘极简 `AGENTS.md`、首份架构决策卡（ADR）和初始硬检查。
 - **进行到一半的老项目**：`帮我用 harness 清洗这个仓库`  
-  Agent 会先盘点所有写给 AI 的文字、分类出方案，**等你确认后再动手**：把可强制的规则改写成检查（优先接入项目已有的 linter/测试，没有就放进目标项目的 scripts/checks 目录由 `gc-scan` 自动执行），修掉坏例子，把 `AGENTS.md` 压到 3 KB 以内，最后输出清洗报告。
+  Agent 会先盘点所有写给 AI 的文字、分类出方案，**等你确认后再动手**：把可强制的规则按「改设计/类型封死 → 项目已有 linter/测试 → 目标项目 scripts/checks 脚本（由 `gc-scan` 自动执行）」三级落地，修掉坏例子，把 `AGENTS.md` 压到 3 KB 以内，最后跑通运行验收并输出清洗报告。
 
 > 可选全局技能：`--skill tech-review`（动手前先核实技术方案是否仍是最佳实践）。
 

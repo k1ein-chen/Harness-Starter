@@ -43,9 +43,9 @@ npx skills add k1ein-chen/Harness-Starter --skill harness --skill handover -g
 Then open your project and prompt your agent based on its stage:
 
 - **New project (greenfield)**: `Initialize this project with harness from first principles`  
-  The agent aligns on 4 core questions (root problem, MVP & non-goals, stack & verification command, hard red lines) before writing a lean `AGENTS.md`, an initial ADR in `docs/handovers/`, and your first deterministic check.
+  The agent aligns on 4 core questions (root problem, MVP & non-goals, stack & runtime verification command, hard red lines) before writing a lean `AGENTS.md`, an initial ADR in `docs/handovers/`, and your first deterministic check.
 - **Existing project (midway)**: `Clean and harden this repo with harness`  
-  The agent inventories all agent-facing text, classifies every rule, and **waits for your approval before editing**: enforceable rules become checks (in your existing linter/test suite, or as Node scripts under scripts/checks picked up by `gc-scan`), bad examples are fixed, `AGENTS.md` is trimmed under 3 KB, and a handover report is written.
+  The agent inventories all agent-facing text, classifies every rule, and **waits for your approval before editing**: enforceable rules are hardened in trust-pyramid order (design/types first → existing linter/test suite → Node scripts under scripts/checks picked up by `gc-scan`), bad examples are fixed, `AGENTS.md` is trimmed under 3 KB, and runtime verification + a handover report close the loop.
 
 > Optional global skill: `--skill tech-review` (verify technical proposals against current best practices before coding).
 
