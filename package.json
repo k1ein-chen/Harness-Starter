@@ -1,17 +1,17 @@
 {
   "name": "harness-starter",
   "version": "1.0.0",
-  "description": "Universal AI Agent Harness Engineering starter template (Codex, Claude Code, Pi, dsh)",
+  "description": "让代码去管 AI，而不是往 AGENTS.md 里堆规矩。轻量级通用 Agent 工程护栏：新项目做选择题极简建档，老项目把文字规则洗成自动检查，不碰业务目录，删 .harness/ 即卸载。",
   "license": "MIT",
   "keywords": [
     "agent-harness",
+    "agent-skills",
+    "agents-md",
     "claude-code",
     "codex",
-    "pi-agent",
-    "deepseek-harness",
-    "hooks",
-    "starter",
-    "template"
+    "cursor",
+    "ai-coding",
+    "developer-tools"
   ],
   "repository": "k1ein-chen/Harness-Starter",
   "type": "module",
