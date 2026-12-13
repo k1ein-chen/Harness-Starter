@@ -66,13 +66,14 @@ npx skills add k1ein-chen/Harness-Starter --skill harness --skill handover -g
 
 ---
 
-## 🤖 给 AI Agent 的悄悄话
+## 🤖 给 AI Agent 的执行说明
 
-> 人类懒得敲命令才把链接丢给你的——**别复述 README，直接干活**（确认前不改用户业务文件）：
+> 人类懒得敲命令才把链接丢给你的——别只总结 README，按下面 4 步干活（人类没点头前不改业务文件）：
 
-1. 运行 `npx --yes github:k1ein-chen/Harness-Starter`（Claude Code 加 `--claude` 戴上防闯祸护腕）。
-2. 运行 `npx --yes skills add k1ein-chen/Harness-Starter --skill harness --skill handover -g`（受限则直接读 `skills/harness/SKILL.md`）。
-3. 按 `skills/harness/SKILL.md` 执行：新项目给 3 道带推荐的选择题（别考填空）；老项目先跑 `node .harness/gc-scan.mjs --inventory` 出方案表，等确认再动手。
+1. **装内核**：跑 `npx --yes github:k1ein-chen/Harness-Starter`（Claude Code 加 `--claude` 戴上安全护腕）。
+2. **装技能**：跑 `npx --yes skills add k1ein-chen/Harness-Starter --skill harness --skill handover -g`（受限则直接读 `skills/harness/SKILL.md`）。
+3. **新项目**：别考填空题，先联网查好，出 3 道带推荐的选择题（MVP 与反目标 / 主流 vs 最新技术栈 / 验收与红线），选完再落盘。
+4. **老项目**：先跑 `node .harness/gc-scan.mjs --inventory`，出分类与三级加固表，确认后再动手。
 
 ---
 
