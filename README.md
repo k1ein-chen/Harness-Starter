@@ -2,17 +2,17 @@
 
 # Harness Starter
 
-**8 文件零污染内核 + 全局统一 Skill** 的 AI Agent 工程脚手架  
+**4 文件零污染通用内核 + 全局统一 Skill** 的 AI Agent 工程脚手架  
 新项目从第一性原理立极简文档与硬护栏；老项目把冗长文字规矩变成持续生效的代码检查与安全拦截
 
 <p>
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License">
   <img src="https://img.shields.io/badge/agent-Claude%20Code%20%7C%20Codex%20%7C%20Cursor-blue" alt="Multi-Agent">
-  <img src="https://img.shields.io/badge/tests-69%20passing-brightgreen" alt="69 tests passing">
+  <img src="https://img.shields.io/badge/tests-70%20passing-brightgreen" alt="70 tests passing">
 </p>
 
 > **核心思路**：自然语言规则是约束 Agent 最不可靠的一层。  
-> 用全局 `harness` Skill 覆盖两种场景——新项目聊透第一性原理只落极简 `AGENTS.md` + 首份 ADR；老项目把可强制规则改写成代码检查并删掉废话。所有脚手架脚本全部收在单个 `.harness/` 盒子里，**不碰你的业务目录，删掉 `.harness/` 即卸载**。
+> 用全局 `harness` Skill 覆盖两种场景——新项目聊透第一性原理只落极简 `AGENTS.md` + 首份 ADR；老项目把可强制规则改写成代码检查并删掉废话。默认只装 **4 个全 Agent 通用的文件**（零厂商绑定，不碰业务目录，删 `.harness/` 即卸载）；Claude Code 用户可加 `--claude` 启用硬拦截 Hook。
 
 <br>
 
@@ -26,15 +26,16 @@ https://github.com/k1ein-chen/Harness-Starter
 
 ## 快速开始（两步）
 
-### 第一步：往项目里装入 8 文件小内核
+### 第一步：往项目里装入极简内核
 
 ```bash
-npx github:k1ein-chen/Harness-Starter                  # 安装到当前目录（已有文件自动跳过）
+npx github:k1ein-chen/Harness-Starter                  # 默认：仅装 4 个通用文件（老项目甚至只多 2 个）
+npx github:k1ein-chen/Harness-Starter --claude         # Claude Code 用户：额外启用安全拦截与冷启动 Hook
 npx github:k1ein-chen/Harness-Starter /path/to/project # 安装到指定目录
 npx github:k1ein-chen/Harness-Starter --upgrade        # 无损升级内核（先备份，不碰用户文件）
 ```
 
-不会动你的 `src/`、`scripts/`、`docs/` 目录；已有文件（如 `AGENTS.md`、`.gitignore`）自动跳过，交给第二步合并。
+不会动你的 `src/`、`scripts/`、`docs/` 目录，也不塞任何厂商专属文件（新版 Claude Code 无 `CLAUDE.md` 时已原生直读 `AGENTS.md`）；已有文件（如 `AGENTS.md`、`.gitignore`）自动跳过，交给第二步合并。
 
 ### 第二步：装入全局 Skill（每台电脑只需一次）
 
@@ -57,7 +58,7 @@ npx skills add k1ein-chen/Harness-Starter --skill harness --skill handover -g
 
 ```mermaid
 flowchart LR
-  A["npx github:k1ein-chen/Harness-Starter"] --> B["装入 8 文件小内核<br/>全部收进 .harness/ 零业务目录污染"]
+  A["npx github:k1ein-chen/Harness-Starter"] --> B["装入 4 文件通用内核<br/>（--claude 可选加 Hook）"]
   C["npx skills add ... -g<br/>全局 harness & handover"] --> D{"新项目 / 老项目"}
   D -->|从零开始| E["聊第一性原理<br/>立极简 AGENTS.md + 首份 ADR"]
   D -->|进行到一半| F["盘点清洗<br/>文字规则变代码检查"]
@@ -74,28 +75,26 @@ flowchart LR
 | **统一入口 Skill（全局）** | `skills/harness/SKILL.md` | 自动分流：新项目聊第一性原理极简建档；老项目盘点 → 三级加固并验证 → 精简文字 → 写报告 |
 | **交接 Skill（全局）** | `skills/handover/SKILL.md` | 阶段完成或收工时沉淀 Handover / ADR / SOP 到 `docs/handovers/`（首次使用时自动创建索引） |
 | **唯一体检 & CI 门禁** | `.harness/gc-scan.mjs` + `.github/workflows/harness-gc.yml` | 检查根指令预算（3 KB）、调试残留、lock 文件同步、Hook 注册、文档失效引用、交接索引，并自动运行专属检查；每条告警都附修复方法 |
-| **安全护栏（Hooks）** | `.harness/pre-tool-check.mjs` | 硬拦截改 `.env`、拦截 `rm -rf` / `Remove-Item -Recurse -Force` / `git push --force` |
-| **冷启动断点注入** | `.harness/session-context.mjs` | 新会话自动注入 Git 分支状态与最新交接卡的路由式摘要 |
+| **安全护栏（可选 `--claude`）** | `.harness/pre-tool-check.mjs` | 硬拦截改 `.env`、拦截 `rm -rf` / `Remove-Item -Recurse -Force` / `git push --force` |
+| **冷启动断点（可选 `--claude`）** | `.harness/session-context.mjs` | 新会话自动注入 Git 分支状态与最新交接卡的路由式摘要 |
 
-> **兼容性说明**：`AGENTS.md`、`gc-scan`、`harness` 与 `handover` 适用于所有主流 Agent（Claude Code、Codex、Cursor、Pi 等）；`PreToolUse` / `SessionStart` Hook 目前已按 **Claude Code** 协议实测验证。
+> **兼容性说明**：默认安装的 4 个文件与全局 `harness` / `handover` 技能 100% 跨 Agent 通用（Claude Code、Codex、Cursor、Antigravity 等）；`--claude` 可选 Hook 已按 **Claude Code** 协议实测验证。
 
 ---
 
-## 装进用户项目的目录结构（共 8 个文件）
+## 装进用户项目的目录结构（默认仅 4 个文件）
 
 ```text
 your-project/
-├── AGENTS.md                        # 极简根指令（命令 + 机器查不了的判断原则，≤ 3 KB）
-├── CLAUDE.md                        # 一行门面：@AGENTS.md
+├── AGENTS.md                        # 极简根指令（所有 Agent 通读，≤ 3 KB）
 ├── .gitignore                       # （已有则跳过）忽略依赖与升级备份
-├── .claude/settings.json            # Claude Code Hook 注册配置
 ├── .github/workflows/harness-gc.yml # Push / PR 自动跑 gc-scan --ci
 └── .harness/                        # 所有脚手架都在这一个盒子里，删它即卸载
     ├── gc-scan.mjs                  # 唯一体检入口（含 --inventory / --json / --ci）
-    ├── pre-tool-check.mjs           # 安全拦截（.env 与危险命令）
-    ├── session-context.mjs          # 会话冷启动断点注入
-    └── checks/                      # （按需创建）清洗生成的仓库专属检查 *.mjs
+    └── checks/                      # （清洗时按需创建）仓库专属检查 *.mjs
 ```
+
+> 若加了 `--claude`，才会额外装入 `.claude/settings.json`、`.harness/pre-tool-check.mjs` 和 `.harness/session-context.mjs`。
 
 ---
 

@@ -10,7 +10,7 @@ description: Harness Starter 统一入口，覆盖两种场景：（1）从零�
 ## 0. 准备与自动分流
 
 1. 检查目录是否为 git 仓库；若已有提交但工作区不干净（`git status -s` 有输出），先请用户提交或暂存。老项目清洗前新建分支 `harness/clean-<日期>`。
-2. 仓库里还没有 `.harness/gc-scan.mjs` 的，先装入 8 文件小内核：`npx github:k1ein-chen/Harness-Starter`（已有文件自动跳过，不碰业务目录）。
+2. 仓库里还没有 `.harness/gc-scan.mjs` 的，先装入 4 文件通用小内核：`npx github:k1ein-chen/Harness-Starter`（Claude Code 用户加 `--claude` 启用安全拦截 Hook；已有文件自动跳过，不碰业务目录）。
 3. 判断模式（若处于“刚写了一点代码但还没定方向”的中间状态，用一句话问用户选哪条路，不要擅自猜）：
    - **模式 A｜从零开始（新项目建档）**：空仓、刚初始化，或用户要求“初始化 / 聊第一性原理 / 建初始文档”。
    - **模式 B｜进行到一半（老项目清洗加固）**：已有业务代码或历史规则文档，或用户要求“清洗 / 规整 / 整理 / 加固”。
@@ -32,7 +32,7 @@ description: Harness Starter 统一入口，覆盖两种场景：（1）从零�
 
 ### A2. 极简落盘（只产 3 样高价值资产，不写冗长废话文档）
 
-1. **精简 `AGENTS.md`（≤ 1.5 KB）**：替换【待填写】占位符，写清一句话定位、测试/运行命令、核心红线与判断原则；保留 `CLAUDE.md` 为一行 `@AGENTS.md`。
+1. **精简 `AGENTS.md`（≤ 1.5 KB）**：替换【待填写】占位符，写清一句话定位、测试/运行命令、核心红线与判断原则（无需单独建 `CLAUDE.md`，新版 Claude Code 已原生直读 `AGENTS.md`）。
 2. **首份架构决策卡（ADR）**：按 `handover` 技能在 `docs/handovers/` 下新建 `YYYY-MM-DD_<topic>.md` 并登记到 `docs/handovers/README.md`，顶部保留「路由式摘要」，正文记录第一性原理结论、MVP 边界、反目标与技术选型依据。它留在交接中心，平时不占上下文，新会话自动冷启动注入。
 3. **第一条硬检查（如有明确红线）**：若用户提出了可机器检查的红线，直接落进项目 linter/测试或目标仓库 .harness/checks 目录的 `.mjs` 文件，并先故意违规证明它拦得住。
 
@@ -85,7 +85,7 @@ export default function (root) {
 
 - 用 `git rm` 删掉复述类和已被检查覆盖的条目（删前确认有价值的内容已迁走）。
 - `AGENTS.md` 只保留常用命令（含测试与运行验收方式）与判断原则，≤ 3 KB；保留原项目自己的命令和判断，不用模板覆盖；写明“完成前拿出运行证据、修 Bug 先复现失败、连续失败质疑前提”以及“被纠正优先补检查”。
-- `CLAUDE.md`、`GEMINI.md` 只留一行 `@AGENTS.md`；重复的 IDE 规则文件合并后改为指针或删除。
+- 若原仓库有 `CLAUDE.md`、`.cursorrules` 等重复规则文件，将有效内容合并进 `AGENTS.md` 后删除（新版 Claude Code 无 `CLAUDE.md` 时原生直读 `AGENTS.md`；确需兼容旧版工具再留一行 `@AGENTS.md`）。
 
 ### B5. 验收与报告
 

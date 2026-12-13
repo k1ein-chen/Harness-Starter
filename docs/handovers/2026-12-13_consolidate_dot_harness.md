@@ -1,11 +1,11 @@
-# 方案 A：脚手架全收进 `.harness/`，用户安装降至 8 文件且业务目录零污染（2026-12-13）
+# 方案 A + 去厂商绑定：默认 4 文件通用内核，`.claude/` 改为 `--claude` 可选（2026-12-13）
 
-> 类型：Handover ｜ 分支：`refactor/consolidate-dot-harness` ｜ 状态：待合入 (Review)
+> 类型：Handover ｜ 分支：`main` ｜ 状态：已推送 (Live)
 
 ## 🗺️ 路由式摘要
-- **当前状态**：已完成方案 A 收口。用户安装从 12 文件/6 目录降到 **8 文件**，所有脚手架脚本收拢在单个 `.harness/` 盒子里（删 `.harness/` 即卸载），业务目录 `src/`、`scripts/`、`docs/` 零污染。`npm test` 69/69 通过，`.harness/gc-scan.mjs --ci` 0 critical / 0 warning / 0 info。
-- **关键决策**：移除 `.agents/`、常驻用户项目的 `manifest.mjs` 与 `upgrade.mjs`、以及 `harness-context.mjs` 独立文件（合并进 `.harness/session-context.mjs`）；升级改为 `npx github:k1ein-chen/Harness-Starter --upgrade`；`docs/handovers/README.md` 改为首次使用 `handover` 技能时按需自动创建；新增 `gitignore_blocks_harness` 检查防误忽略整个 `.harness/`。
-- **核心改动**：`.harness/gc-scan.mjs`、`.harness/pre-tool-check.mjs`、`.harness/session-context.mjs`、`scripts/init.mjs`、`scripts/manifest.mjs`
+- **当前状态**：已完成单盒收拢与去厂商绑定并合入推送到 `main`。默认安装仅 4 个 100% 跨 Agent 通用文件（老项目甚至只多 2 个），删 `.harness/` 即卸载；Claude Code 用户加 `--claude` 启用安全拦截与冷启动 Hook。`npm test` 70/70 通过，`.harness/gc-scan.mjs --ci` 0 critical / 0 warning / 0 info。
+- **关键决策**：删除 `CLAUDE.md`（新版 Claude Code 原生直读 `AGENTS.md`）；把 `.claude/settings.json` 与 2 个 Hook 拆为 `--claude` 可选参数；移除 `.agents/` 与常驻升级器，所有脚本收进 `.harness/`；升级并入 `npx github:k1ein-chen/Harness-Starter --upgrade`；`gc-scan` 仅在启用了 `--claude` 时检查 Hook 注册，新增 `gitignore_blocks_harness` 检查。
+- **核心改动**：`.harness/gc-scan.mjs`、`scripts/init.mjs`、`scripts/manifest.mjs`、`README.md` / `README.en.md`
 - **接班动作**：`npm test && node .harness/gc-scan.mjs --ci`
 
 ## 做了什么
@@ -15,8 +15,8 @@
 4. `skills/handover/SKILL.md` 改为首次归档时自动创建 `docs/handovers/README.md`；同步更新 `AGENTS.md`、`template/`、`package.json`、CI、全部测试与中英文 README。
 
 ## 验证命令与结果
-- `npm test` → 7 个测试文件、69 项测试全部通过（含安装零污染测试、打包契约、`--upgrade` 端到端、Claude Code Hook 协议、自检门禁）
-- `npm pack --dry-run && npx skills add . --list` → 打包 14 文件，识别 `harness` / `handover` / `tech-review` 3 个全局技能
+- `npm test` → 7 个测试文件、70 项测试全部通过（含 4 文件默认安装、7 文件 `--claude` 安装、打包契约、`--upgrade` 端到端、Claude Code Hook 协议、自检门禁）
+- `npm pack --dry-run && npx skills add . --list` → 打包 13 文件（18.7 kB），识别 `harness` / `handover` / `tech-review` 3 个全局技能
 - `node .harness/gc-scan.mjs --ci` → exit 0，0 critical / 0 warning / 0 info
 
 ## 下一步

@@ -254,19 +254,21 @@ export async function scan(projectRoot) {
     addFinding("missing_file", "warning", ".gitignore", 0, ".gitignore 缺失", "修复：创建 .gitignore 忽略依赖与临时目录");
   }
 
-  // ── 4. Hook 注册状态 ──────────────────────
+  // ── 4. Claude Code Hook 注册状态（仅启用了 --claude 时检查）──
 
   const harnessDir = join(root, ".harness");
-  if (existsSync(harnessDir)) {
-    const harnessFiles = readdirSync(harnessDir).filter((f) => f.endsWith(".mjs"));
-    const required = { "pre-tool-check.mjs": "PreToolUse", "session-context.mjs": "SessionStart" };
+  const settingsPath = join(root, ".claude", "settings.json");
+  const harnessFiles = existsSync(harnessDir) ? readdirSync(harnessDir).filter((f) => f.endsWith(".mjs")) : [];
+  const required = { "pre-tool-check.mjs": "PreToolUse", "session-context.mjs": "SessionStart" };
+  const claudeHooksEnabled = existsSync(settingsPath) || Object.keys(required).some((h) => harnessFiles.includes(h));
+
+  if (claudeHooksEnabled) {
     for (const h of Object.keys(required)) {
       if (!harnessFiles.includes(h)) {
-        addFinding("missing_hook", "critical", ".harness", 0, "缺失 Hook: " + h, "修复：运行 npx github:k1ein-chen/Harness-Starter --upgrade 补回核心 Hook");
+        addFinding("missing_hook", "critical", ".harness", 0, "缺失 Hook: " + h, "修复：运行 npx github:k1ein-chen/Harness-Starter --claude --upgrade 补回核心 Hook");
       }
     }
 
-    const settingsPath = join(root, ".claude", "settings.json");
     if (existsSync(settingsPath)) {
       let settings = null;
       try {

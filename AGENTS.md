@@ -14,4 +14,4 @@
 - 被用户纠正过的错误：优先补一条检查（放进 .harness/checks 目录或项目已有的 linter），而不是往本文件加一行。
 - 阶段完成或收工：按 `skills/handover/SKILL.md` 归档到 `docs/handovers/` 并更新索引。
 
-.env 保护、危险命令拦截、lock 文件同步、交接索引、文档引用失效都由 hooks 和 `gc-scan` 强制检查，这里不再重复。
+lock 文件同步、交接索引、文档引用失效由 `gc-scan` 强制检查；`.env` 保护与危险命令拦截由可选 `--claude` Hook 强制，这里不再重复。

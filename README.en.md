@@ -2,17 +2,17 @@
 
 # Harness Starter
 
-An **8-file zero-clutter kernel + unified global skill** engineering harness for AI coding agents.  
+A **4-file zero-clutter universal kernel + unified global skill** engineering harness for AI coding agents.  
 Start greenfield projects from first principles with lean docs and guardrails; clean existing repos by turning prose rules into deterministic checks.
 
 <p>
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License">
   <img src="https://img.shields.io/badge/agent-Claude%20Code%20%7C%20Codex%20%7C%20Cursor-blue" alt="Multi-Agent">
-  <img src="https://img.shields.io/badge/tests-69%20passing-brightgreen" alt="69 tests passing">
+  <img src="https://img.shields.io/badge/tests-70%20passing-brightgreen" alt="70 tests passing">
 </p>
 
 > **Core idea**: Prose instructions are the least reliable layer for constraining agents.  
-> One global `harness` skill covers both stages — first-principles setup (lean `AGENTS.md` + initial ADR) for new repos, and prose-to-checks cleanup for existing repos. Every harness script lives inside a single `.harness/` folder — **zero pollution in your business directories; delete `.harness/` to uninstall**.
+> One global `harness` skill covers both stages — first-principles setup (lean `AGENTS.md` + initial ADR) for new repos, and prose-to-checks cleanup for existing repos. Default install adds only **4 vendor-neutral files** (zero pollution in your business dirs; delete `.harness/` to uninstall). Pass `--claude` to opt into Claude Code safety hooks.
 
 <br>
 
@@ -24,15 +24,16 @@ https://github.com/k1ein-chen/Harness-Starter
 
 ## Quick Start (Two Steps)
 
-### Step 1: Install the 8-file kernel into your repository
+### Step 1: Install the minimal kernel into your repository
 
 ```bash
-npx github:k1ein-chen/Harness-Starter                  # Install in current directory (skips existing)
+npx github:k1ein-chen/Harness-Starter                  # Default: 4 universal files (only 2 added on existing repos)
+npx github:k1ein-chen/Harness-Starter --claude         # Claude Code: also enable safety & cold-start hooks
 npx github:k1ein-chen/Harness-Starter /path/to/project # Install in target directory
 npx github:k1ein-chen/Harness-Starter --upgrade        # Upgrade kernel only (backs up, preserves user files)
 ```
 
-Never touches `src/`, `scripts/`, or `docs/`. Existing files (`AGENTS.md`, `.gitignore`) are skipped so Step 2 can merge them cleanly.
+Never touches `src/`, `scripts/`, or `docs/`, and drops no vendor-specific files (modern Claude Code reads `AGENTS.md` natively when `CLAUDE.md` is absent). Existing files (`AGENTS.md`, `.gitignore`) are skipped so Step 2 can merge them cleanly.
 
 ### Step 2: Install the global skills (once per machine)
 
@@ -55,7 +56,7 @@ Then open your project and prompt your agent based on its stage:
 
 ```mermaid
 flowchart LR
-  A["npx github:k1ein-chen/Harness-Starter"] --> B["Install 8-file kernel<br/>All scripts inside .harness/"]
+  A["npx github:k1ein-chen/Harness-Starter"] --> B["Install 4-file universal kernel<br/>(--claude adds optional hooks)"]
   C["npx skills add ... -g<br/>Global harness & handover"] --> D{"New / Existing"}
   D -->|Greenfield| E["First-principles dialog<br/>Lean AGENTS.md + initial ADR"]
   D -->|Midway| F["Inventory & clean<br/>Prose rules -> code checks"]
@@ -72,28 +73,26 @@ flowchart LR
 | **Unified Skill (global)** | `skills/harness/SKILL.md` | Routes by stage: first-principles lean setup for new repos; inventory → 3-tier hardening → prune → report for existing repos |
 | **Handover Skill (global)** | `skills/handover/SKILL.md` | Archives Handover / ADR / SOP docs in `docs/handovers/` (creates the index automatically on first use) |
 | **Scanner & CI Gate** | `.harness/gc-scan.mjs` + `.github/workflows/harness-gc.yml` | Checks root-instruction budget (3 KB), debug residue, lockfile sync, hook registry, broken doc refs, handover index, and custom checks; every finding includes a fix hint |
-| **Safety Guardrails (Hooks)** | `.harness/pre-tool-check.mjs` | Blocks edits to `.env` and destructive commands (`rm -rf`, `Remove-Item -Recurse -Force`, `git push --force`) |
-| **Cold-Start Context** | `.harness/session-context.mjs` | Injects git status and the latest handover route summary on session start |
+| **Safety Guardrails (opt-in `--claude`)** | `.harness/pre-tool-check.mjs` | Blocks edits to `.env` and destructive commands (`rm -rf`, `Remove-Item -Recurse -Force`, `git push --force`) |
+| **Cold-Start Context (opt-in `--claude`)** | `.harness/session-context.mjs` | Injects git status and the latest handover route summary on session start |
 
-> **Compatibility**: `AGENTS.md`, `gc-scan`, `harness`, and `handover` work with any coding agent (Claude Code, Codex, Cursor, Pi, etc.). `PreToolUse` / `SessionStart` hooks are verified against the **Claude Code** hook protocol.
+> **Compatibility**: The default 4 files and global `harness` / `handover` skills are 100% vendor-neutral (Claude Code, Codex, Cursor, Antigravity, etc.). Opt-in `--claude` hooks are verified against the **Claude Code** hook protocol.
 
 ---
 
-## Installed Directory Structure (8 files)
+## Installed Directory Structure (4 files by default)
 
 ```text
 your-project/
-├── AGENTS.md                        # Minimal root instructions (commands + judgment calls, ≤ 3 KB)
-├── CLAUDE.md                        # Single-line facade: @AGENTS.md
+├── AGENTS.md                        # Minimal root instructions (all agents read it, ≤ 3 KB)
 ├── .gitignore                       # (Skipped if present) ignores deps & upgrade backups
-├── .claude/settings.json            # Claude Code hook registry
 ├── .github/workflows/harness-gc.yml # Runs gc-scan --ci on push / PR
 └── .harness/                        # Everything in one box — delete to uninstall
     ├── gc-scan.mjs                  # Single health scanner (--inventory / --json / --ci)
-    ├── pre-tool-check.mjs           # Safety interceptor (.env & dangerous commands)
-    ├── session-context.mjs          # Session-start breakpoint injection
     └── checks/                      # (Optional) Repo-specific checks *.mjs
 ```
+
+> Passing `--claude` additionally installs `.claude/settings.json`, `.harness/pre-tool-check.mjs`, and `.harness/session-context.mjs`.
 
 ---
 

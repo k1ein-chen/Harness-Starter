@@ -222,6 +222,17 @@ describe("gc-scan: Dimension 3 — .gitignore 健康", () => {
 // ── Dimension 4: Hook 注册状态 ──
 
 describe("gc-scan: Dimension 4 — Hook 注册状态", () => {
+  it("未启用 --claude（无 settings.json 且无 Hook 文件）→ 不报 missing_hook", async () => {
+    const { projectRoot, cleanup } = createVirtualProject({
+      "AGENTS.md": Fixtures.completeAgentsMd,
+      ".harness/gc-scan.mjs": "// stub",
+    });
+    setMockGit();
+    const result = await scan(projectRoot);
+    expect(result.findings.filter((f) => f.type === "missing_hook")).toEqual([]);
+    cleanup();
+  });
+
   it("缺失关键 Hook → critical", async () => {
     const { projectRoot, cleanup } = createVirtualProject({
       "AGENTS.md": Fixtures.completeAgentsMd,

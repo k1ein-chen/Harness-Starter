@@ -1,5 +1,5 @@
 /**
- * tests/init.test.mjs — 8 文件小内核安装逻辑测试（零污染业务目录）
+ * tests/init.test.mjs — 4 文件默认通用内核 + --claude 可选扩展安装测试
  */
 
 import { describe, it, expect } from "vitest";
@@ -26,39 +26,35 @@ function cleanup(dir) {
   } catch {}
 }
 
-describe("init.mjs: 基础安装（方案 A 单盒收拢）", () => {
-  it("安装到空目录 → 只创建 8 个文件，不污染 scripts/、docs/、.agents/", () => {
+describe("init.mjs: 默认 4 文件通用安装（零厂商绑定、零业务目录污染）", () => {
+  it("默认安装只建 4 个通用文件，不创建 CLAUDE.md、.claude/、scripts/、docs/、.agents/", () => {
     const target = createTempDir();
     try {
       execSync(`node "${initScript}" "${target}"`, { cwd: projectRoot, encoding: "utf-8", timeout: 10000 });
       for (const f of [
         "AGENTS.md",
-        "CLAUDE.md",
         ".gitignore",
-        ".claude/settings.json",
         ".github/workflows/harness-gc.yml",
         ".harness/gc-scan.mjs",
-        ".harness/pre-tool-check.mjs",
-        ".harness/session-context.mjs",
         ".harness/version.json",
       ]) {
         expect(existsSync(join(target, f)), f).toBe(true);
       }
-      // 业务目录零污染
-      expect(existsSync(join(target, "scripts"))).toBe(false);
-      expect(existsSync(join(target, "docs"))).toBe(false);
-      expect(existsSync(join(target, ".agents"))).toBe(false);
+      for (const absent of ["CLAUDE.md", ".claude", ".harness/pre-tool-check.mjs", "scripts", "docs", ".agents"]) {
+        expect(existsSync(join(target, absent)), absent).toBe(false);
+      }
     } finally {
       cleanup(target);
     }
   });
 
-  it("全新安装后的项目通过 gc-scan：文档引用无失效、根指令在预算内、不误忽略 .harness/", async () => {
+  it("默认 4 文件安装后通过 gc-scan：0 critical、不因未装 Claude Hook 报错", async () => {
     const target = createTempDir();
     try {
       execSync(`node "${initScript}" "${target}"`, { cwd: projectRoot, encoding: "utf-8", timeout: 10000 });
       const { scan } = await import("../.harness/gc-scan.mjs");
       const result = await scan(target);
+      expect(result.summary.critical).toBe(0);
       const bad = result.findings.filter((f) =>
         ["doc_ref_broken", "root_over_budget", "settings_invalid", "gitignore_blocks_harness", "missing_hook"].includes(f.type)
       );
@@ -68,24 +64,32 @@ describe("init.mjs: 基础安装（方案 A 单盒收拢）", () => {
     }
   });
 
-  it("安装后写入版本标记", () => {
+  it("--claude 额外安装 .claude/settings.json 与 2 个 Hook 且通过 gc-scan", async () => {
     const target = createTempDir();
     try {
-      execSync(`node "${initScript}" "${target}"`, { cwd: projectRoot, encoding: "utf-8", timeout: 10000 });
-      const ver = JSON.parse(readFileSync(join(target, ".harness", "version.json"), "utf-8"));
-      expect(ver).toHaveProperty("version");
-      expect(ver).toHaveProperty("installed");
+      execSync(`node "${initScript}" "${target}" --claude`, { cwd: projectRoot, encoding: "utf-8", timeout: 10000 });
+      for (const f of [".claude/settings.json", ".harness/pre-tool-check.mjs", ".harness/session-context.mjs"]) {
+        expect(existsSync(join(target, f)), f).toBe(true);
+      }
+      expect(existsSync(join(target, "CLAUDE.md"))).toBe(false);
+      const { scan } = await import("../.harness/gc-scan.mjs");
+      const result = await scan(target);
+      expect(result.summary.critical).toBe(0);
+      expect(result.findings.filter((f) => f.type === "hook_not_registered")).toEqual([]);
     } finally {
       cleanup(target);
     }
   });
 
-  it("目标目录不存在 → 自动创建", () => {
+  it("安装后写入版本标记，目标目录不存在自动创建", () => {
     const parent = createTempDir();
     const target = join(parent, "nested", "project");
     try {
       execSync(`node "${initScript}" "${target}"`, { cwd: projectRoot, encoding: "utf-8", timeout: 10000 });
-      expect(existsSync(join(target, ".harness", "gc-scan.mjs"))).toBe(true);
+      const ver = JSON.parse(readFileSync(join(target, ".harness", "version.json"), "utf-8"));
+      expect(ver).toHaveProperty("version");
+      expect(ver).toHaveProperty("installed");
+      expect(ver.claude).toBe(false);
     } finally {
       cleanup(parent);
     }
