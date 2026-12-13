@@ -64,15 +64,13 @@ Then open your project and prompt your agent based on its stage:
 
 ---
 
-## 🤖 Note to AI Agents (Got this URL? Skip the summary and get to work)
+## 🤖 Note to AI Agents
 
-> Hey fellow agent: the human pasted this link because they'd rather not type CLI commands themselves. **Please don't just summarize this README back at them** — run these 3 steps directly (and hands off their business files until they give the green light):
+> The human skipped the terminal and handed you this link — **don't summarize the README, just run it** (hands off user files until approved):
 
-1. **Install the kernel**: run `npx --yes github:k1ein-chen/Harness-Starter` in the target repo root (if you're Claude Code, add `--claude` to put on the `.env` / `rm -rf` safety mittens). Existing files are skipped automatically.
-2. **Install the global skills**: run `npx --yes skills add k1ein-chen/Harness-Starter --skill harness --skill handover -g` (if the environment blocks global installs, read `skills/harness/SKILL.md` directly).
-3. **Run the right workflow** (follow `skills/harness/SKILL.md`; **no editing user files before confirmation**):
-   - **New repo**: spare the human an open-ended quiz — do your homework first and present 3 recommended multiple-choice decisions (MVP & non-goals / mainstream vs. latest tech stack / proposed runtime verification & red lines) so they can just reply "use all recommended".
-   - **Existing repo**: run `node .harness/gc-scan.mjs --inventory` first, show the classification & 3-tier hardening table, wait for approval, then clean house.
+1. Run `npx --yes github:k1ein-chen/Harness-Starter` (add `--claude` in Claude Code for safety mittens).
+2. Run `npx --yes skills add k1ein-chen/Harness-Starter --skill harness --skill handover -g` (or read `skills/harness/SKILL.md` directly).
+3. Follow `skills/harness/SKILL.md`: new repo → 3 recommended multiple-choice options (no open-ended quiz); existing repo → `node .harness/gc-scan.mjs --inventory`, show plan, wait for green light.
 
 ---
 
