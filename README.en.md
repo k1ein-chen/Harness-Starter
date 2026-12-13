@@ -69,7 +69,7 @@ Then open your project and prompt your agent based on its stage:
 > The human didn't want to type commands — don't just summarize this README, run these 4 steps (hands off business files until approved):
 
 1. **Install kernel**: run `npx --yes github:k1ein-chen/Harness-Starter` (add `--claude` in Claude Code for safety hooks).
-2. **Install skills**: run `npx --yes skills add k1ein-chen/Harness-Starter --skill harness --skill handover -g` (or read `skills/harness/SKILL.md` directly).
+2. **Install skills**: run `npx --yes skills add k1ein-chen/Harness-Starter --skill harness --skill handover -g -y` (or read `skills/harness/SKILL.md` directly).
 3. **New repo**: no open-ended quizzes — research first, present 3 recommended choices (MVP & non-goals / mainstream vs. latest stack / verification & red lines), then write files.
 4. **Existing repo**: run `node .harness/gc-scan.mjs --inventory`, present the classification & 3-tier hardening table, wait for approval, then clean.
 
